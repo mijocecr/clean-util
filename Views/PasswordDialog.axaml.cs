@@ -35,6 +35,10 @@ public partial class PasswordDialog : Window
         {
             OnAccept(sender, e);
         }
+        else if (e.Key == Key.Escape)
+        {
+            OnCancel(sender, e);
+        }
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e)
@@ -49,11 +53,20 @@ public partial class PasswordDialog : Window
 
         if (string.IsNullOrWhiteSpace(password))
         {
-            EmptyPasswordMessage.IsVisible = true;
+            ShowError("Password cannot be empty.");
             return;
         }
 
         _result.TrySetResult(password);
         Close();
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorText.Text = message;
+        ErrorText.IsVisible = true;
+
+        PwdBox.Text = string.Empty;
+        PwdBox.Focus();
     }
 }

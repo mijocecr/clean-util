@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:media="using:Avalonia.Media"
+        x:Class="CLEAN_Util.Views.LoadingDialog"
+        Width="380" Height="170"
+        Title="Please wait"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        Topmost="True">
+
+    <!-- Dark veil so the dialog stands out over the window. -->
+    <Border Background="#AA000000">
+        <Border Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppAccentBrush}"
+                BorderThickness="2"
+                CornerRadius="12"
+                Padding="22"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+
+            <Border.Effect>
+                <media:DropShadowEffect BlurRadius="18"
+                                        Color="#000000"
+                                        Opacity="0.45"/>
+            </Border.Effect>
+
+            <StackPanel Spacing="14" HorizontalAlignment="Center">
+
+                <TextBlock x:Name="MessageText"
+                           Text="Loading..."
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundStrongBrush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="300"/>
+
+                <ProgressBar IsIndeterminate="True"
+                             Width="260"
+                             Height="8"
+                             Foreground="{DynamicResource AppAccentBrush}"
+                             Background="{DynamicResource AppSurfaceAltBrush}"
+                             CornerRadius="4"/>
+
+                <TextBlock Text="Please wait..."
+                           FontSize="12"
+                           Foreground="{DynamicResource AppMutedForegroundBrush}"
+                           HorizontalAlignment="Center"/>
+
+            </StackPanel>
+        </Border>
+    </Border>
+</Window>

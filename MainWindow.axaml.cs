@@ -209,6 +209,7 @@ public partial class MainWindow : Window
 
         SetBusyState(true, "Mode: Scanning system...");
         AppendLog("[INFO] Starting scan in simulation mode (dry-run)...");
+        using var loading = LoadingService.Show("Scanning the system...", this);
 
         try
         {
@@ -260,6 +261,7 @@ public partial class MainWindow : Window
             AppendLog("[WARN] Requesting cancellation of the current operation...");
             ScanButton.Content = "Cancelling...";
             ScanButton.IsEnabled = false;
+            LoadingService.Update("Cancelling...");
             _cts.Cancel();
         }
     }
@@ -291,6 +293,8 @@ public partial class MainWindow : Window
 
         SetBusyState(true, "Mode: Running cleanup...");
         AppendLog($"[INFO] Cleaning {selected.Count} selected items...");
+        using var loading = LoadingService.Show(
+            $"Cleaning {selected.Count} item(s)...", this);
 
         try
         {
@@ -371,6 +375,7 @@ public partial class MainWindow : Window
         SnapshotSummaryText.Text = "Loading snapshots...";
         AppendLog("[INFO] Loading Btrfs snapshots (simulation mode)...");
 
+        // A real btrfs scan should be wrapped with LoadingService.Show(...).
         try
         {
             await Task.Delay(220);
@@ -467,6 +472,8 @@ public partial class MainWindow : Window
 
         SetBusyState(true, "Mode: Deleting snapshots...");
         AppendLog($"[WARN] Deleting {selected.Count} snapshot(s) in simulation mode...");
+        using var loading = LoadingService.Show(
+            $"Deleting {selected.Count} snapshot(s)...", this);
 
         try
         {
@@ -829,6 +836,7 @@ public partial class MainWindow : Window
         LargeFileSummaryText.Text = "Searching for large files...";
         AppendLog("[INFO] Loading large files (simulation mode)...");
 
+        // A real filesystem scan should be wrapped with LoadingService.Show(...).
         try
         {
             await Task.Delay(220);

@@ -99,8 +99,11 @@
       <DockPanel>
         <!-- Action buttons on the right -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <!-- Single dynamic button: starts a scan, and becomes Cancel while an operation runs. -->
-          <Button x:Name="ScanButton" Classes="ToolbarBtn" Content="🔍 Scan" MinWidth="120" Click="OnScanButtonClick"/>
+          <!-- Scan mirrors the measured width of Clean Selected, whose label
+               changes with the selected size. MinWidth avoids a zero-width
+               first frame before the binding resolves. -->
+          <Button x:Name="ScanButton" Classes="ToolbarBtn" Content="🔍 Scan" MinWidth="120"
+                  Width="{Binding #CleanButton.Bounds.Width}" Click="OnScanButtonClick"/>
           <Button x:Name="CleanButton" Classes="PrimaryBtn" Content="Clean Selected (0 B)" Click="OnCleanClick" IsEnabled="False"/>
         </StackPanel>
 
