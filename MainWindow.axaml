@@ -4,16 +4,16 @@
         Title="CLEAN-Util — Linux audit and cleanup"
         Width="1120" Height="740"
         MinWidth="960" MinHeight="620"
-        Background="#11151C"
-        Foreground="#E6EDF3"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppForegroundBrush}"
         FontFamily="Inter, Noto Sans, sans-serif">
 
   <Window.Styles>
     <!-- Base toolbar buttons -->
     <Style Selector="Button.ToolbarBtn">
-      <Setter Property="Background" Value="#212631"/>
-      <Setter Property="Foreground" Value="#E6EDF3"/>
-      <Setter Property="BorderBrush" Value="#30363D"/>
+      <Setter Property="Background" Value="{DynamicResource AppToolbarBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Padding" Value="14,7"/>
@@ -21,18 +21,18 @@
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.ToolbarBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2B3240"/>
+      <Setter Property="Background" Value="{DynamicResource AppToolbarHoverBrush}"/>
     </Style>
     <Style Selector="Button.ToolbarBtn:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="#161A22"/>
-      <Setter Property="Foreground" Value="#5C6672"/>
+      <Setter Property="Background" Value="{DynamicResource AppToolbarDisabledBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppToolbarDisabledForegroundBrush}"/>
     </Style>
 
     <!-- Primary action button (Clean) -->
     <Style Selector="Button.PrimaryBtn">
-      <Setter Property="Background" Value="#1F6FEB"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-      <Setter Property="BorderBrush" Value="#388BFD"/>
+      <Setter Property="Background" Value="{DynamicResource AppAccentBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Padding" Value="16,7"/>
@@ -40,18 +40,18 @@
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.PrimaryBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#388BFD"/>
+      <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}"/>
     </Style>
     <Style Selector="Button.PrimaryBtn:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="#162A45"/>
-      <Setter Property="Foreground" Value="#5E7B9C"/>
+      <Setter Property="Background" Value="{DynamicResource AppPrimaryDisabledBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppPrimaryDisabledForegroundBrush}"/>
     </Style>
 
     <!-- Pill-shaped filter buttons -->
     <Style Selector="ToggleButton.FilterPill">
-      <Setter Property="Background" Value="#1B2028"/>
-      <Setter Property="Foreground" Value="#9BA6B2"/>
-      <Setter Property="BorderBrush" Value="#2A313C"/>
+      <Setter Property="Background" Value="{DynamicResource AppToolbarBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppMutedForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="5"/>
       <Setter Property="Padding" Value="10,4"/>
@@ -59,15 +59,16 @@
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="ToggleButton.FilterPill:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2A3444"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Background" Value="{DynamicResource AppToolbarHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppForegroundStrongBrush}"/>
     </Style>
   </Window.Styles>
 
   <DockPanel Margin="14" LastChildFill="True">
 
     <!-- 1. HEADER -->
-    <Border DockPanel.Dock="Top" Background="#161B22" BorderBrush="#262C36" BorderThickness="1"
+    <Border DockPanel.Dock="Top" Background="{DynamicResource AppSurfaceBrush}"
+            BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
             CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
       <DockPanel>
         <!-- Action buttons on the right -->
@@ -80,15 +81,16 @@
 
         <!-- Title and system profile on the left -->
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Background="#212834" CornerRadius="6" Width="38" Height="38">
+          <Border Background="{DynamicResource AppSurfaceAltBrush}" CornerRadius="6" Width="38" Height="38">
             <TextBlock Text="🧹" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <StackPanel Spacing="2">
             <TextBlock Text="CLEAN-Util v0.1.0 — Linux audit and cleanup"
-                       FontSize="15" FontWeight="Bold" Foreground="#F0F6FC"/>
+                       FontSize="15" FontWeight="Bold"
+                       Foreground="{DynamicResource AppForegroundStrongBrush}"/>
             <TextBlock x:Name="SystemSummaryText"
                        Text="System: Detecting... | FS: -- | Privileges: User"
-                       FontSize="12" Foreground="#8B949E"/>
+                       FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
           </StackPanel>
         </StackPanel>
       </DockPanel>
@@ -97,29 +99,35 @@
     <!-- 2. SUMMARY KPI CARDS -->
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" Margin="0,0,0,10">
       <!-- Card 1: recoverable space -->
-      <Border Grid.Column="0" Background="#161B22" BorderBrush="#262C36" BorderThickness="1"
+      <Border Grid.Column="0" Background="{DynamicResource AppSurfaceBrush}"
+              BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="8" Padding="14,10" Margin="0,0,6,0">
         <StackPanel Spacing="4">
-          <TextBlock Text="Recoverable space:" FontSize="12" Foreground="#8B949E"/>
-          <TextBlock x:Name="TotalRecoverableText" Text="0 B" FontSize="18" FontWeight="Bold" Foreground="#F0F6FC"/>
+          <TextBlock Text="Recoverable space:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+          <TextBlock x:Name="TotalRecoverableText" Text="0 B" FontSize="18" FontWeight="Bold"
+                     Foreground="{DynamicResource AppForegroundStrongBrush}"/>
         </StackPanel>
       </Border>
 
       <!-- Card 2: selected -->
-      <Border Grid.Column="1" Background="#161B22" BorderBrush="#262C36" BorderThickness="1"
+      <Border Grid.Column="1" Background="{DynamicResource AppSurfaceBrush}"
+              BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="8" Padding="14,10" Margin="3,0,3,0">
         <StackPanel Spacing="4">
-          <TextBlock Text="Selected:" FontSize="12" Foreground="#8B949E"/>
-          <TextBlock x:Name="SelectedSummaryText" Text="0 B (0 of 0 items)" FontSize="18" FontWeight="Bold" Foreground="#58A6FF"/>
+          <TextBlock Text="Selected:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+          <TextBlock x:Name="SelectedSummaryText" Text="0 B (0 of 0 items)" FontSize="18" FontWeight="Bold"
+                     Foreground="{DynamicResource AppAccentHoverBrush}"/>
         </StackPanel>
       </Border>
 
       <!-- Card 3: filesystem -->
-      <Border Grid.Column="2" Background="#161B22" BorderBrush="#262C36" BorderThickness="1"
+      <Border Grid.Column="2" Background="{DynamicResource AppSurfaceBrush}"
+              BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="8" Padding="14,10" Margin="6,0,0,0">
         <StackPanel Spacing="4">
-          <TextBlock Text="Filesystem:" FontSize="12" Foreground="#8B949E"/>
-          <TextBlock x:Name="FilesystemStatusText" Text="Analyzing mounts..." FontSize="18" FontWeight="Bold" Foreground="#F0F6FC"/>
+          <TextBlock Text="Filesystem:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+          <TextBlock x:Name="FilesystemStatusText" Text="Analyzing mounts..." FontSize="18" FontWeight="Bold"
+                     Foreground="{DynamicResource AppForegroundStrongBrush}"/>
         </StackPanel>
       </Border>
     </Grid>
@@ -127,34 +135,39 @@
     <!-- 3. STATUS BAR AND AUDIT CONSOLE -->
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
       <!-- Bottom status bar -->
-      <Border DockPanel.Dock="Bottom" Background="#161B22" BorderBrush="#262C36" BorderThickness="1"
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource AppSurfaceBrush}"
+              BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
         <Grid ColumnDefinitions="*,Auto,*">
           <TextBlock x:Name="FooterSelectionText" Grid.Column="0"
                      Text="Selection: 0 items · 0 B to free"
-                     FontSize="11.5" Foreground="#8B949E" VerticalAlignment="Center"/>
+                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
           <TextBlock x:Name="FooterModeText" Grid.Column="1"
                      Text="Mode: Audit / dry-run"
-                     FontSize="11.5" Foreground="#8B949E" VerticalAlignment="Center"/>
+                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="2" Text="clean-util suite" HorizontalAlignment="Right"
-                     FontSize="11.5" Foreground="#6E7681" VerticalAlignment="Center"/>
+                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
         </Grid>
       </Border>
 
       <!-- Audit console -->
-      <Border Background="#0D1117" BorderBrush="#262C36" BorderThickness="1" CornerRadius="8" Padding="10">
+      <Border Background="{DynamicResource AppConsoleBackgroundBrush}"
+              BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <Button x:Name="ClearLogButton" DockPanel.Dock="Right" Content="Clear log"
-                    Click="OnClearLogClick" Background="Transparent" Foreground="#8B949E"
+                    Click="OnClearLogClick" Background="Transparent"
+                    Foreground="{DynamicResource AppMutedForegroundBrush}"
                     FontSize="11" Padding="6,2" Cursor="Hand"/>
             <TextBlock Text="Audit console (IProgress log)"
-                       FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
+                       FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
           </DockPanel>
           <ScrollViewer x:Name="LogScrollViewer" Height="130">
             <TextBlock x:Name="LogTextBlock"
                        FontFamily="JetBrains Mono, Fira Code, monospace"
-                       FontSize="12" LineHeight="18" Foreground="#C9D1D9"
+                       FontSize="12" LineHeight="18"
+                       Foreground="{DynamicResource AppForegroundBrush}"
                        TextWrapping="Wrap"
                        Text="[clean-util] Ready. Press 'Scan' to audit the system in dry-run mode."/>
           </ScrollViewer>
@@ -163,7 +176,9 @@
     </DockPanel>
 
     <!-- 4. CENTER: FILTERS + ITEM TABLE -->
-    <Border Background="#161B22" BorderBrush="#262C36" BorderThickness="1" CornerRadius="8" Padding="10">
+    <Border Background="{DynamicResource AppSurfaceBrush}"
+            BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+            CornerRadius="8" Padding="10">
       <DockPanel>
         <!-- Filter and search bar -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -173,13 +188,15 @@
             <Button x:Name="UnselectAllButton" Classes="ToolbarBtn" Content="✕ Unselect all"
                     Padding="10,5" FontSize="12" Click="OnUnselectAllClick"/>
             <TextBox x:Name="SearchBox" Width="210" Watermark="🔍 Search..."
-                     Background="#0D1117" BorderBrush="#30363D" Foreground="#E6EDF3"
+                     Background="{DynamicResource AppConsoleBackgroundBrush}"
+                     BorderBrush="{DynamicResource AppBorderBrush}"
+                     Foreground="{DynamicResource AppForegroundBrush}"
                      CornerRadius="6" Padding="8,5" FontSize="12"
                      TextChanged="OnSearchTextChanged"/>
           </StackPanel>
 
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="Risk level:" FontSize="12" Foreground="#8B949E"
+            <TextBlock Text="Risk level:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"
                        VerticalAlignment="Center" Margin="0,0,4,0"/>
             <ToggleButton x:Name="FilterAllBtn" Classes="FilterPill" Content="All" IsChecked="True" Click="OnRiskFilterClick"/>
             <ToggleButton x:Name="FilterSafeBtn" Classes="FilterPill" Content="Safe" Click="OnRiskFilterClick"/>
@@ -189,14 +206,20 @@
         </DockPanel>
 
         <!-- Fixed column header -->
-        <Border DockPanel.Dock="Top" Background="#1C222B" CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource AppColumnHeaderBrush}"
+                CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
           <Grid ColumnDefinitions="36, 2.2*, 3*, 100, 125, 1.4*">
             <CheckBox x:Name="MasterCheckBox" Grid.Column="0" IsCheckedChanged="OnMasterCheckChanged"/>
-            <TextBlock Grid.Column="1" Text="Category / Subsystem" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="2" Text="Path / Command" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="3" Text="Size" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="4" Text="Risk" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="5" Text="Details" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Category / Subsystem" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="Path / Command" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="3" Text="Size" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="4" Text="Risk" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="5" Text="Details" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
 

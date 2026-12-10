@@ -6,53 +6,53 @@
         Title="Administrator privileges required"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
-        Background="#11151C"
-        Foreground="#E6EDF3">
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppForegroundBrush}">
 
-    <ScrollViewer Background="#11151C" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer Background="{DynamicResource AppBackgroundBrush}" VerticalScrollBarVisibility="Auto">
         <Border Margin="12"
                 Padding="18"
-                Background="#1C222B"
-                BorderBrush="#30363D"
+                Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="10">
             <StackPanel Spacing="14">
                 <TextBlock Text="Administrator privileges required"
                            FontSize="20"
                            FontWeight="Bold"
-                           Foreground="#E6EDF3"/>
+                           Foreground="{DynamicResource AppForegroundStrongBrush}"/>
 
                 <TextBlock TextWrapping="Wrap"
-                           Foreground="#E6EDF3"
+                           Foreground="{DynamicResource AppForegroundBrush}"
                            Text="CLEAN-Util needs administrator (sudo) privileges to clean system paths, but the current user is not allowed to run sudo."/>
 
                 <TextBlock TextWrapping="Wrap"
-                           Foreground="#E6EDF3"
+                           Foreground="{DynamicResource AppForegroundBrush}"
                            Text="Add your user to the sudo group and try again. Replace &lt;your-user&gt; with your username:"/>
 
                 <Border Padding="12"
-                        Background="#0D1117"
-                        BorderBrush="#30363D"
+                        Background="{DynamicResource AppConsoleBackgroundBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6">
                     <StackPanel Spacing="6">
-                        <TextBlock Foreground="#E6EDF3" Text="Debian / Ubuntu / Linux Mint:"/>
-                        <SelectableTextBlock Foreground="#E6EDF3" FontFamily="monospace"
+                        <TextBlock Foreground="{DynamicResource AppForegroundBrush}" Text="Debian / Ubuntu / Linux Mint:"/>
+                        <SelectableTextBlock Foreground="{DynamicResource AppForegroundBrush}" FontFamily="monospace"
                                              Text="sudo usermod -aG sudo &lt;your-user&gt;"/>
-                        <TextBlock Foreground="#E6EDF3" Text="Fedora / RHEL / CentOS:"/>
-                        <SelectableTextBlock Foreground="#E6EDF3" FontFamily="monospace"
+                        <TextBlock Foreground="{DynamicResource AppForegroundBrush}" Text="Fedora / RHEL / CentOS:"/>
+                        <SelectableTextBlock Foreground="{DynamicResource AppForegroundBrush}" FontFamily="monospace"
                                              Text="sudo usermod -aG wheel &lt;your-user&gt;"/>
-                        <TextBlock Foreground="#E6EDF3" Text="Arch / Manjaro / CachyOS:"/>
-                        <SelectableTextBlock Foreground="#E6EDF3" FontFamily="monospace"
+                        <TextBlock Foreground="{DynamicResource AppForegroundBrush}" Text="Arch / Manjaro / CachyOS:"/>
+                        <SelectableTextBlock Foreground="{DynamicResource AppForegroundBrush}" FontFamily="monospace"
                                              Text="sudo usermod -aG wheel &lt;your-user&gt;"/>
-                        <TextBlock Foreground="#E6EDF3" Text="openSUSE:"/>
-                        <SelectableTextBlock Foreground="#E6EDF3" FontFamily="monospace"
+                        <TextBlock Foreground="{DynamicResource AppForegroundBrush}" Text="openSUSE:"/>
+                        <SelectableTextBlock Foreground="{DynamicResource AppForegroundBrush}" FontFamily="monospace"
                                              Text="sudo usermod -aG wheel &lt;your-user&gt;"/>
                     </StackPanel>
                 </Border>
 
                 <TextBlock TextWrapping="Wrap"
-                           Foreground="#E6EDF3"
+                           Foreground="{DynamicResource AppForegroundBrush}"
                            Text="Log out and back in (or reboot) for the change to take effect."/>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">

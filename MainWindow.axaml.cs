@@ -35,6 +35,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         // Never keep the admin password in memory longer than the session.
         Closed += (_, _) => Credenciales.Clear();
+
+        // The item rows are built in code, so their brushes are resolved when
+        // created. Rebuild them when the system switches between light and dark
+        // so the table keeps the active theme.
+        ActualThemeVariantChanged += (_, _) => RebuildVisibleRows();
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -136,15 +141,15 @@ public partial class MainWindow : Window
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Title = title,
-            Background = Brush.Parse("#161B22"),
-            Foreground = Brush.Parse("#E6EDF3")
+            Background = GetBrush("AppSurfaceBrush"),
+            Foreground = GetBrush("AppForegroundBrush")
         };
 
         var text = new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.White
+            Foreground = GetBrush("AppForegroundBrush")
         };
 
         var okButton = new Button
@@ -474,7 +479,7 @@ public partial class MainWindow : Window
         var categoryText = new TextBlock
         {
             Text = item.Category,
-            Foreground = Brushes.White,
+            Foreground = GetBrush("AppForegroundStrongBrush"),
             FontWeight = FontWeight.Medium,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0)
@@ -484,7 +489,7 @@ public partial class MainWindow : Window
         var targetText = new TextBlock
         {
             Text = item.TargetPathOrCommand,
-            Foreground = Brush.Parse("#9BA6B2"),
+            Foreground = GetBrush("AppMutedForegroundBrush"),
             FontFamily = new FontFamily("JetBrains Mono, monospace"),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
@@ -495,22 +500,22 @@ public partial class MainWindow : Window
         var sizeText = new TextBlock
         {
             Text = FormatBytes(item.EstimatedBytes),
-            Foreground = Brushes.White,
+            Foreground = GetBrush("AppForegroundStrongBrush"),
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(sizeText, 3);
 
-        var (backgroundHex, foregroundHex, label) = item.Risk switch
+        var (backgroundKey, foregroundKey, label) = item.Risk switch
         {
-            RiskLevel.Safe => ("#163828", "#3FB950", "Low (Safe)"),
-            RiskLevel.Moderate => ("#3D2E0A", "#D29922", "Moderate"),
-            _ => ("#49191E", "#F85149", "Sensitive")
+            RiskLevel.Safe => ("RiskSafeBackgroundBrush", "RiskSafeForegroundBrush", "Low (Safe)"),
+            RiskLevel.Moderate => ("RiskModerateBackgroundBrush", "RiskModerateForegroundBrush", "Moderate"),
+            _ => ("RiskAdvancedBackgroundBrush", "RiskAdvancedForegroundBrush", "Sensitive")
         };
 
         var badge = new Border
         {
-            Background = Brush.Parse(backgroundHex),
+            Background = GetBrush(backgroundKey),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8, 3),
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -518,7 +523,7 @@ public partial class MainWindow : Window
             Child = new TextBlock
             {
                 Text = label,
-                Foreground = Brush.Parse(foregroundHex),
+                Foreground = GetBrush(foregroundKey),
                 FontSize = 11.5,
                 FontWeight = FontWeight.SemiBold
             }
@@ -528,7 +533,7 @@ public partial class MainWindow : Window
         var detailsText = new TextBlock
         {
             Text = item.Details,
-            Foreground = Brush.Parse("#8B949E"),
+            Foreground = GetBrush("AppMutedForegroundBrush"),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -538,12 +543,23 @@ public partial class MainWindow : Window
 
         return new Border
         {
-            Background = Brush.Parse("#12171F"),
+            Background = GetBrush("AppRowBackgroundBrush"),
             CornerRadius = new CornerRadius(5),
             Padding = new Thickness(10, 7),
             Child = rowGrid
         };
     }
+
+    /// <summary>
+    /// Resolves a themed brush from the application resources. The theme
+    /// variant must be passed explicitly: the resources are only defined for
+    /// the Light and Dark dictionaries, so a lookup with the default variant
+    /// would not find them.
+    /// </summary>
+    private IBrush GetBrush(string key) =>
+        this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush
+            ? brush
+            : Brushes.Transparent;
 
     private void SyncMasterCheckBox()
     {

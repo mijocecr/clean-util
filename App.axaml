@@ -2,7 +2,78 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CLEAN_Util.App"
              RequestedThemeVariant="Default">
-    <!-- "Default" sigue el tema del sistema; "Dark" o "Light" también son válidos. -->
+    <!-- "Default" follows the system theme. Every color used by the app is
+         defined per variant so light and dark stay readable. -->
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F6F8FA"/>
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="#EAEEF2"/>
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#D0D7DE"/>
+                    <SolidColorBrush x:Key="AppForegroundBrush" Color="#1F2328"/>
+                    <SolidColorBrush x:Key="AppForegroundStrongBrush" Color="#0D1117"/>
+                    <SolidColorBrush x:Key="AppMutedForegroundBrush" Color="#57606A"/>
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#0969DA"/>
+                    <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#0A5BC4"/>
+                    <SolidColorBrush x:Key="AppAccentForegroundBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#CF222E"/>
+
+                    <SolidColorBrush x:Key="AppConsoleBackgroundBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="AppRowBackgroundBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="AppColumnHeaderBrush" Color="#EAEEF2"/>
+
+                    <SolidColorBrush x:Key="AppToolbarBackgroundBrush" Color="#F6F8FA"/>
+                    <SolidColorBrush x:Key="AppToolbarHoverBrush" Color="#E7ECF1"/>
+                    <SolidColorBrush x:Key="AppToolbarDisabledBackgroundBrush" Color="#EFF2F5"/>
+                    <SolidColorBrush x:Key="AppToolbarDisabledForegroundBrush" Color="#6E7781"/>
+                    <SolidColorBrush x:Key="AppPrimaryDisabledBackgroundBrush" Color="#E6EAEE"/>
+                    <SolidColorBrush x:Key="AppPrimaryDisabledForegroundBrush" Color="#6E7781"/>
+
+                    <SolidColorBrush x:Key="RiskSafeBackgroundBrush" Color="#DAFBE1"/>
+                    <SolidColorBrush x:Key="RiskSafeForegroundBrush" Color="#1A7F37"/>
+                    <SolidColorBrush x:Key="RiskModerateBackgroundBrush" Color="#FFF8C5"/>
+                    <SolidColorBrush x:Key="RiskModerateForegroundBrush" Color="#9A6700"/>
+                    <SolidColorBrush x:Key="RiskAdvancedBackgroundBrush" Color="#FFEBE9"/>
+                    <SolidColorBrush x:Key="RiskAdvancedForegroundBrush" Color="#CF222E"/>
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#11151C"/>
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#161B22"/>
+                    <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="#1C222B"/>
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#30363D"/>
+                    <SolidColorBrush x:Key="AppForegroundBrush" Color="#E6EDF3"/>
+                    <SolidColorBrush x:Key="AppForegroundStrongBrush" Color="#F0F6FC"/>
+                    <SolidColorBrush x:Key="AppMutedForegroundBrush" Color="#8B949E"/>
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#1F6FEB"/>
+                    <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#1A62D4"/>
+                    <SolidColorBrush x:Key="AppAccentForegroundBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="AppDangerBrush" Color="#F85149"/>
+
+                    <SolidColorBrush x:Key="AppConsoleBackgroundBrush" Color="#0D1117"/>
+                    <SolidColorBrush x:Key="AppRowBackgroundBrush" Color="#12171F"/>
+                    <SolidColorBrush x:Key="AppColumnHeaderBrush" Color="#1C222B"/>
+
+                    <SolidColorBrush x:Key="AppToolbarBackgroundBrush" Color="#212631"/>
+                    <SolidColorBrush x:Key="AppToolbarHoverBrush" Color="#2B3240"/>
+                    <SolidColorBrush x:Key="AppToolbarDisabledBackgroundBrush" Color="#161A22"/>
+                    <SolidColorBrush x:Key="AppToolbarDisabledForegroundBrush" Color="#6E7681"/>
+                    <SolidColorBrush x:Key="AppPrimaryDisabledBackgroundBrush" Color="#162A45"/>
+                    <SolidColorBrush x:Key="AppPrimaryDisabledForegroundBrush" Color="#7D96B5"/>
+
+                    <SolidColorBrush x:Key="RiskSafeBackgroundBrush" Color="#163828"/>
+                    <SolidColorBrush x:Key="RiskSafeForegroundBrush" Color="#3FB950"/>
+                    <SolidColorBrush x:Key="RiskModerateBackgroundBrush" Color="#3D2E0A"/>
+                    <SolidColorBrush x:Key="RiskModerateForegroundBrush" Color="#D29922"/>
+                    <SolidColorBrush x:Key="RiskAdvancedBackgroundBrush" Color="#3D1216"/>
+                    <SolidColorBrush x:Key="RiskAdvancedForegroundBrush" Color="#F85149"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />
