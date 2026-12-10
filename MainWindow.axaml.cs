@@ -27,18 +27,30 @@ public partial class MainWindow : Window
     private string _searchQuery = string.Empty;
     private bool _isBusy;
     private bool _suppressMasterCheckEvent;
+    private bool _suppressSnapshotMasterCheckEvent;
+    private bool _snapshotsLoaded;
+    private readonly List<BtrfsSnapshot> _snapshots = [];
     private SystemProfile _profile = new();
 
     public MainWindow()
     {
         InitializeComponent();
+
+        // Wired here, not in XAML: SelectionChanged fires while the TabItems are
+        // still being created, before the generated control fields are ready.
+        MainTabs.SelectionChanged += OnMainTabsSelectionChanged;
+
         // Never keep the admin password in memory longer than the session.
         Closed += (_, _) => Credenciales.Clear();
 
-        // The item rows are built in code, so their brushes are resolved when
-        // created. Rebuild them when the system switches between light and dark
-        // so the table keeps the active theme.
-        ActualThemeVariantChanged += (_, _) => RebuildVisibleRows();
+        // The item and snapshot rows are built in code, so their brushes are
+        // resolved when created. Rebuild them when the system switches between
+        // light and dark so both tables keep the active theme.
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            RebuildVisibleRows();
+            RebuildSnapshotRows();
+        };
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -176,6 +188,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Results land on the cleanup tab, so show them even if the user
+        // started the scan from the snapshots tab.
+        MainTabs.SelectedIndex = 0;
         await ScanAsync();
     }
 
@@ -303,6 +318,488 @@ public partial class MainWindow : Window
         finally
         {
             SetBusyState(false, "Mode: Audit / dry-run");
+        }
+    }
+
+    // ---------------------------------------------------------
+    // BTRFS SNAPSHOTS TAB
+    // ---------------------------------------------------------
+
+    private async void OnMainTabsSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not TabControl tabs)
+        {
+            return;
+        }
+
+        // The header actions belong to the cleanup tab; hide their effect on
+        // the snapshots tab to avoid acting on rows the user cannot see.
+        if (tabs.SelectedIndex == 0)
+        {
+            UpdateSelectionCounters();
+        }
+        else
+        {
+            CleanButton.IsEnabled = false;
+        }
+
+        if (!_snapshotsLoaded && tabs.SelectedIndex == 1)
+        {
+            await LoadSnapshotsAsync();
+        }
+    }
+
+    private async void OnSnapshotRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        await LoadSnapshotsAsync();
+    }
+
+    private async Task LoadSnapshotsAsync()
+    {
+        _snapshotsLoaded = true;
+        SnapshotSummaryText.Text = "Loading snapshots...";
+        AppendLog("[INFO] Loading Btrfs snapshots (simulation mode)...");
+
+        try
+        {
+            await Task.Delay(220);
+
+            var found = CreateDemoSnapshots();
+            _snapshots.Clear();
+            _snapshots.AddRange(found);
+
+            RebuildSnapshotRows();
+            UpdateSnapshotCounters();
+            AppendLog($"[INFO] Snapshot list ready: {_snapshots.Count} snapshots (simulation).");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Could not load snapshots: {ex.Message}");
+            SnapshotSummaryText.Text = "Could not load snapshots.";
+        }
+    }
+
+    private void OnSnapshotSelectAllClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var snapshot in _snapshots)
+        {
+            snapshot.IsSelected = true;
+        }
+
+        RebuildSnapshotRows();
+        UpdateSnapshotCounters();
+    }
+
+    private void OnSnapshotUnselectAllClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var snapshot in _snapshots)
+        {
+            snapshot.IsSelected = false;
+        }
+
+        RebuildSnapshotRows();
+        UpdateSnapshotCounters();
+    }
+
+    private void OnSnapshotMasterCheckChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_suppressSnapshotMasterCheckEvent || SnapshotMasterCheckBox.IsChecked is not { } state)
+        {
+            return;
+        }
+
+        foreach (var snapshot in _snapshots)
+        {
+            snapshot.IsSelected = state;
+        }
+
+        RebuildSnapshotRows();
+        UpdateSnapshotCounters();
+    }
+
+    private async void OnDeleteSnapshotsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var selected = _snapshots
+            .Where(snapshot => snapshot.IsSelected)
+            .OrderByDescending(snapshot => snapshot.CreatedAt)
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
+        string paths = string.Join(Environment.NewLine,
+            selected.Select(snapshot => $"• {snapshot.SnapshotPath}"));
+
+        bool confirmed = await ShowConfirmationAsync(
+            "Delete Btrfs snapshots",
+            $"Delete {selected.Count} snapshot(s) ({FormatBytes(selectedBytes)})? " +
+            $"This cannot be undone.{Environment.NewLine}{Environment.NewLine}{paths}",
+            confirmText: $"Delete {selected.Count}");
+
+        if (!confirmed)
+        {
+            AppendLog("[INFO] Snapshot deletion cancelled.");
+            return;
+        }
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        SetBusyState(true, "Mode: Deleting snapshots...");
+        AppendLog($"[WARN] Deleting {selected.Count} snapshot(s) in simulation mode...");
+
+        try
+        {
+            var progress = new Progress<string>(message => AppendLog(message));
+
+            // Wire the real Btrfs deletion here once the core is implemented:
+            // await _snapshotService.DeleteAsync(selected, progress, token);
+            await SimulateSnapshotDeleteAsync(selected, progress, token);
+
+            token.ThrowIfCancellationRequested();
+
+            // Remove exactly the snapshots that were confirmed, even if the
+            // row checkboxes changed while the simulated deletion was running.
+            _snapshots.RemoveAll(selected.Contains);
+
+            RebuildSnapshotRows();
+            UpdateSnapshotCounters();
+
+            AppendLog($"[OK] {selected.Count} snapshot(s) removed. Estimated exclusive space freed: {FormatBytes(selectedBytes)} (simulation).");
+        }
+        catch (OperationCanceledException)
+        {
+            AppendLog("[WARN] Snapshot deletion cancelled by the user.");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Snapshot deletion failed: {ex.Message}");
+        }
+        finally
+        {
+            SetBusyState(false, "Mode: Audit / dry-run");
+        }
+    }
+
+    private void RebuildSnapshotRows()
+    {
+        SnapshotRowsPanel.Children.Clear();
+
+        foreach (var snapshot in _snapshots.OrderByDescending(snapshot => snapshot.CreatedAt))
+        {
+            SnapshotRowsPanel.Children.Add(CreateSnapshotRow(snapshot));
+        }
+
+        SyncSnapshotMasterCheckBox();
+    }
+
+    private Control CreateSnapshotRow(BtrfsSnapshot snapshot)
+    {
+        var rowGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("36, 155, 3*, 1.6*, 110, 90, 1.6*")
+        };
+
+        var checkBox = new CheckBox
+        {
+            IsChecked = snapshot.IsSelected,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        checkBox.IsCheckedChanged += (_, _) =>
+        {
+            snapshot.IsSelected = checkBox.IsChecked == true;
+            SyncSnapshotMasterCheckBox();
+            UpdateSnapshotCounters();
+        };
+        Grid.SetColumn(checkBox, 0);
+
+        var createdText = new TextBlock
+        {
+            Text = snapshot.CreatedLabel,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(createdText, 1);
+
+        var pathText = new TextBlock
+        {
+            Text = snapshot.SnapshotPath,
+            Foreground = GetBrush("AppForegroundStrongBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(pathText, 2);
+
+        var subvolumeText = new TextBlock
+        {
+            Text = snapshot.SubvolumePath,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(subvolumeText, 3);
+
+        var sizeText = new TextBlock
+        {
+            Text = FormatBytes(snapshot.ExclusiveBytes),
+            Foreground = GetBrush("AppForegroundStrongBrush"),
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(sizeText, 4);
+
+        var (backgroundKey, foregroundKey, label) = snapshot.IsReadOnly
+            ? ("RiskSafeBackgroundBrush", "RiskSafeForegroundBrush", "Yes")
+            : ("RiskModerateBackgroundBrush", "RiskModerateForegroundBrush", "No");
+
+        var readOnlyBadge = new Border
+        {
+            Background = GetBrush(backgroundKey),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 3),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = label,
+                Foreground = GetBrush(foregroundKey),
+                FontSize = 11.5,
+                FontWeight = FontWeight.SemiBold
+            }
+        };
+        Grid.SetColumn(readOnlyBadge, 5);
+
+        var detailsText = new TextBlock
+        {
+            Text = snapshot.Details,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(detailsText, 6);
+
+        rowGrid.Children.AddRange(
+            [checkBox, createdText, pathText, subvolumeText, sizeText, readOnlyBadge, detailsText]);
+
+        return new Border
+        {
+            Background = GetBrush("AppRowBackgroundBrush"),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 7),
+            Child = rowGrid
+        };
+    }
+
+    private void SyncSnapshotMasterCheckBox()
+    {
+        _suppressSnapshotMasterCheckEvent = true;
+
+        if (_snapshots.Count == 0)
+        {
+            SnapshotMasterCheckBox.IsChecked = false;
+        }
+        else if (_snapshots.All(snapshot => snapshot.IsSelected))
+        {
+            SnapshotMasterCheckBox.IsChecked = true;
+        }
+        else if (_snapshots.Any(snapshot => snapshot.IsSelected))
+        {
+            SnapshotMasterCheckBox.IsChecked = null;
+        }
+        else
+        {
+            SnapshotMasterCheckBox.IsChecked = false;
+        }
+
+        _suppressSnapshotMasterCheckEvent = false;
+    }
+
+    private void UpdateSnapshotCounters()
+    {
+        var selected = _snapshots.Where(snapshot => snapshot.IsSelected).ToList();
+        long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
+        long totalBytes = _snapshots.Sum(snapshot => snapshot.ExclusiveBytes);
+
+        SnapshotSummaryText.Text = _snapshots.Count == 0
+            ? "No snapshots found."
+            : $"{_snapshots.Count} snapshots · {FormatBytes(totalBytes)} exclusive · " +
+              $"{selected.Count} selected ({FormatBytes(selectedBytes)})";
+
+        DeleteSnapshotsButton.Content = $"Delete selected ({FormatBytes(selectedBytes)})";
+        DeleteSnapshotsButton.IsEnabled = !_isBusy && selected.Count > 0;
+    }
+
+    private async Task<bool> ShowConfirmationAsync(string title, string message, string confirmText)
+    {
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var dialog = new Window
+        {
+            Width = 520,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = title,
+            Background = GetBrush("AppSurfaceBrush"),
+            Foreground = GetBrush("AppForegroundBrush")
+        };
+
+        var text = new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = GetBrush("AppForegroundBrush")
+        };
+
+        var textHost = new ScrollViewer
+        {
+            MaxHeight = 300,
+            Content = text
+        };
+
+        var cancelButton = new Button
+        {
+            Content = "Cancel",
+            MinWidth = 100
+        };
+        cancelButton.Click += (_, _) =>
+        {
+            result.TrySetResult(false);
+            dialog.Close();
+        };
+
+        var confirmButton = new Button
+        {
+            Content = confirmText,
+            MinWidth = 120,
+            Background = GetBrush("AppDangerButtonBrush"),
+            Foreground = GetBrush("AppAccentForegroundBrush"),
+            BorderBrush = GetBrush("AppDangerButtonHoverBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(16, 7),
+            FontWeight = FontWeight.Bold
+        };
+        confirmButton.Click += (_, _) =>
+        {
+            result.TrySetResult(true);
+            dialog.Close();
+        };
+
+        dialog.Closed += (_, _) => result.TrySetResult(false);
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 16,
+            Children =
+            {
+                textHost,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 10,
+                    Children = { cancelButton, confirmButton }
+                }
+            }
+        };
+
+        await dialog.ShowDialog(this);
+        return await result.Task;
+    }
+
+    private static List<BtrfsSnapshot> CreateDemoSnapshots()
+    {
+        var today = DateTime.Now.Date;
+
+        return
+        [
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/61/snapshot",
+                SubvolumePath = "@",
+                CreatedAt = today.AddHours(8),
+                ExclusiveBytes = 1_450_000_000,
+                IsReadOnly = true,
+                Details = "snapper · timeline"
+            },
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/60/snapshot",
+                SubvolumePath = "@home",
+                CreatedAt = today.AddHours(8),
+                ExclusiveBytes = 780_000_000,
+                IsReadOnly = true,
+                Details = "snapper · timeline"
+            },
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/59/snapshot",
+                SubvolumePath = "@",
+                CreatedAt = today.AddDays(-1).AddHours(22),
+                ExclusiveBytes = 2_100_000_000,
+                IsReadOnly = true,
+                Details = "snapper · pre-upgrade"
+            },
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/58/snapshot",
+                SubvolumePath = "@home",
+                CreatedAt = today.AddDays(-1).AddHours(22),
+                ExclusiveBytes = 1_200_000_000,
+                IsReadOnly = true,
+                Details = "snapper · pre-upgrade"
+            },
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/57/snapshot",
+                SubvolumePath = "@",
+                CreatedAt = today.AddDays(-2).AddHours(8),
+                ExclusiveBytes = 3_400_000_000,
+                IsReadOnly = true,
+                Details = "snapper · weekly"
+            },
+            new BtrfsSnapshot
+            {
+                SnapshotPath = "/.snapshots/56/snapshot",
+                SubvolumePath = "@home",
+                CreatedAt = today.AddDays(-3).AddHours(8),
+                ExclusiveBytes = 950_000_000,
+                IsReadOnly = false,
+                Details = "writable snapshot · review first"
+            }
+        ];
+    }
+
+    private static async Task SimulateSnapshotDeleteAsync(
+        IReadOnlyList<BtrfsSnapshot> snapshots,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        foreach (var snapshot in snapshots)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress.Report($"[DELETE] btrfs subvolume delete {snapshot.SnapshotPath}");
+            await Task.Delay(220, cancellationToken);
         }
     }
 
@@ -570,7 +1067,7 @@ public partial class MainWindow : Window
         SelectedSummaryText.Text = $"{formattedBytes} ({selected.Count} of {_allItems.Count} items)";
         FooterSelectionText.Text = $"Selection: {selected.Count} items · {formattedBytes} to free";
         CleanButton.Content = $"Clean Selected ({formattedBytes})";
-        CleanButton.IsEnabled = !_isBusy && selected.Count > 0;
+        CleanButton.IsEnabled = !_isBusy && selected.Count > 0 && MainTabs?.SelectedIndex == 0;
     }
 
     private void SetBusyState(bool busy, string modeText)
@@ -583,7 +1080,13 @@ public partial class MainWindow : Window
             ScanButton.IsEnabled = true;
             SelectSafeButton.IsEnabled = !busy;
             UnselectAllButton.IsEnabled = !busy;
-            CleanButton.IsEnabled = !busy && _allItems.Any(item => item.IsSelected);
+            CleanButton.IsEnabled = !busy && _allItems.Any(item => item.IsSelected)
+                                    && MainTabs.SelectedIndex == 0;
+            SnapshotRefreshButton.IsEnabled = !busy;
+            SnapshotSelectAllButton.IsEnabled = !busy;
+            SnapshotUnselectAllButton.IsEnabled = !busy;
+            _isBusy = busy;
+            UpdateSnapshotCounters();
             FooterModeText.Text = modeText;
         });
     }

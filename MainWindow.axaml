@@ -47,6 +47,32 @@
       <Setter Property="Foreground" Value="{DynamicResource AppPrimaryDisabledForegroundBrush}"/>
     </Style>
 
+    <!-- Destructive action button (delete snapshots) -->
+    <Style Selector="Button.DangerBtn">
+      <Setter Property="Background" Value="{DynamicResource AppDangerButtonBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppDangerButtonHoverBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="16,7"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.DangerBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppDangerButtonHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.DangerBtn:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppPrimaryDisabledBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppPrimaryDisabledForegroundBrush}"/>
+    </Style>
+
+    <!-- Tabs keep the same chrome as the rest of the window -->
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="14,8"/>
+    </Style>
+
     <!-- Pill-shaped filter buttons -->
     <Style Selector="ToggleButton.FilterPill">
       <Setter Property="Background" Value="{DynamicResource AppToolbarBackgroundBrush}"/>
@@ -174,60 +200,132 @@
       </Border>
     </DockPanel>
 
-    <!-- 4. CENTER: FILTERS + ITEM TABLE -->
-    <Border Background="{DynamicResource AppSurfaceBrush}"
-            BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
-            CornerRadius="8" Padding="10">
-      <DockPanel>
-        <!-- Filter and search bar -->
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="SelectSafeButton" Classes="ToolbarBtn" Content="✓ Select safe"
-                    Padding="10,5" FontSize="12" Click="OnSelectSafeClick"/>
-            <Button x:Name="UnselectAllButton" Classes="ToolbarBtn" Content="✕ Unselect all"
-                    Padding="10,5" FontSize="12" Click="OnUnselectAllClick"/>
-            <TextBox x:Name="SearchBox" Width="210" Watermark="🔍 Search..."
-                     Background="{DynamicResource AppConsoleBackgroundBrush}"
-                     BorderBrush="{DynamicResource AppBorderBrush}"
-                     Foreground="{DynamicResource AppForegroundBrush}"
-                     CornerRadius="6" Padding="8,5" FontSize="12"
-                     TextChanged="OnSearchTextChanged"/>
-          </StackPanel>
+    <!-- 4. CENTER: TABS -->
+    <TabControl x:Name="MainTabs" Background="Transparent" Padding="0">
 
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="Risk level:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"
-                       VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <ToggleButton x:Name="FilterAllBtn" Classes="FilterPill" Content="All" IsChecked="True" Click="OnRiskFilterClick"/>
-            <ToggleButton x:Name="FilterSafeBtn" Classes="FilterPill" Content="Safe" Click="OnRiskFilterClick"/>
-            <ToggleButton x:Name="FilterModerateBtn" Classes="FilterPill" Content="Moderate" Click="OnRiskFilterClick"/>
-            <ToggleButton x:Name="FilterSensitiveBtn" Classes="FilterPill" Content="Sensitive" Click="OnRiskFilterClick"/>
-          </StackPanel>
-        </DockPanel>
+      <!-- Tab 1: cleanup candidates -->
+      <TabItem Header="🧹 System cleanup">
+        <Border Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="10">
+          <DockPanel>
+            <!-- Filter and search bar -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="SelectSafeButton" Classes="ToolbarBtn" Content="✓ Select safe"
+                        Padding="10,5" FontSize="12" Click="OnSelectSafeClick"/>
+                <Button x:Name="UnselectAllButton" Classes="ToolbarBtn" Content="✕ Unselect all"
+                        Padding="10,5" FontSize="12" Click="OnUnselectAllClick"/>
+                <TextBox x:Name="SearchBox" Width="210" Watermark="🔍 Search..."
+                         Background="{DynamicResource AppConsoleBackgroundBrush}"
+                         BorderBrush="{DynamicResource AppBorderBrush}"
+                         Foreground="{DynamicResource AppForegroundBrush}"
+                         CornerRadius="6" Padding="8,5" FontSize="12"
+                         TextChanged="OnSearchTextChanged"/>
+              </StackPanel>
 
-        <!-- Fixed column header -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource AppColumnHeaderBrush}"
-                CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
-          <Grid ColumnDefinitions="36, 2.2*, 3*, 100, 125, 1.4*">
-            <CheckBox x:Name="MasterCheckBox" Grid.Column="0" IsCheckedChanged="OnMasterCheckChanged"/>
-            <TextBlock Grid.Column="1" Text="Category / Subsystem" FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="2" Text="Path / Command" FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="3" Text="Size" FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="4" Text="Risk" FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="5" Text="Details" FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-          </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="Risk level:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"
+                           VerticalAlignment="Center" Margin="0,0,4,0"/>
+                <ToggleButton x:Name="FilterAllBtn" Classes="FilterPill" Content="All" IsChecked="True" Click="OnRiskFilterClick"/>
+                <ToggleButton x:Name="FilterSafeBtn" Classes="FilterPill" Content="Safe" Click="OnRiskFilterClick"/>
+                <ToggleButton x:Name="FilterModerateBtn" Classes="FilterPill" Content="Moderate" Click="OnRiskFilterClick"/>
+                <ToggleButton x:Name="FilterSensitiveBtn" Classes="FilterPill" Content="Sensitive" Click="OnRiskFilterClick"/>
+              </StackPanel>
+            </DockPanel>
+
+            <!-- Fixed column header -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource AppColumnHeaderBrush}"
+                    CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
+              <Grid ColumnDefinitions="36, 2.2*, 3*, 100, 125, 1.4*">
+                <CheckBox x:Name="MasterCheckBox" Grid.Column="0" IsCheckedChanged="OnMasterCheckChanged"/>
+                <TextBlock Grid.Column="1" Text="Category / Subsystem" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Path / Command" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="Size" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="Risk" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="Details" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <!-- Scrollable list where MainWindow.axaml.cs injects the rows -->
+            <ScrollViewer>
+              <StackPanel x:Name="ItemsRowsPanel" Spacing="3"/>
+            </ScrollViewer>
+          </DockPanel>
         </Border>
+      </TabItem>
 
-        <!-- Scrollable list where MainWindow.axaml.cs injects the rows -->
-        <ScrollViewer>
-          <StackPanel x:Name="ItemsRowsPanel" Spacing="3"/>
-        </ScrollViewer>
-      </DockPanel>
-    </Border>
+      <!-- Tab 2: Btrfs snapshots -->
+      <TabItem Header="🗂 Btrfs snapshots">
+        <Border Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="10">
+          <DockPanel>
+            <!-- Snapshot actions -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="SnapshotRefreshButton" Classes="ToolbarBtn" Content="↻ Refresh"
+                        Padding="10,5" FontSize="12" Click="OnSnapshotRefreshClick"/>
+                <Button x:Name="SnapshotSelectAllButton" Classes="ToolbarBtn" Content="✓ Select all"
+                        Padding="10,5" FontSize="12" Click="OnSnapshotSelectAllClick"/>
+                <Button x:Name="SnapshotUnselectAllButton" Classes="ToolbarBtn" Content="✕ Unselect all"
+                        Padding="10,5" FontSize="12" Click="OnSnapshotUnselectAllClick"/>
+                <Button x:Name="DeleteSnapshotsButton" Classes="DangerBtn"
+                        Content="Delete selected (0 B)" Click="OnDeleteSnapshotsClick" IsEnabled="False"/>
+              </StackPanel>
+
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Btrfs snapshots" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                <TextBlock x:Name="SnapshotSummaryText" Text="Open this tab to load snapshots."
+                           FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+              </StackPanel>
+            </DockPanel>
+
+            <!-- Safety note -->
+            <Border DockPanel.Dock="Top" Padding="10,7" Margin="0,0,0,8"
+                    Background="{DynamicResource AppSurfaceAltBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                    CornerRadius="6">
+              <TextBlock TextWrapping="Wrap" FontSize="12"
+                         Foreground="{DynamicResource AppMutedForegroundBrush}"
+                         Text="Only the snapshots you check will be removed. Deletion is permanent, so review the list first. Sizes are exclusive estimates: shared data is not counted."/>
+            </Border>
+
+            <!-- Snapshot table header -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource AppColumnHeaderBrush}"
+                    CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
+              <Grid ColumnDefinitions="36, 155, 3*, 1.6*, 110, 90, 1.6*">
+                <CheckBox x:Name="SnapshotMasterCheckBox" Grid.Column="0"
+                          IsCheckedChanged="OnSnapshotMasterCheckChanged"/>
+                <TextBlock Grid.Column="1" Text="Created" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Snapshot" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="Subvolume" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="Exclusive" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="Read-only" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="6" Text="Details" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <ScrollViewer>
+              <StackPanel x:Name="SnapshotRowsPanel" Spacing="3"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </TabItem>
+
+    </TabControl>
 
   </DockPanel>
 </Window>
