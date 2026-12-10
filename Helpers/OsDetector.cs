@@ -18,14 +18,17 @@ public static class OsDetector
     public static async Task<SystemProfile> GetProfileAsync()
     {
         var osRelease = ReadOsRelease();
+        var rootFilesystem = await DetectRootFilesystemAsync();
 
         return new SystemProfile
         {
             DistroId = osRelease.GetValueOrDefault("ID", "unknown"),
+            DistroName = osRelease.GetValueOrDefault("NAME", "Linux"),
             PrettyName = osRelease.GetValueOrDefault("PRETTY_NAME", "Unknown distribution"),
             VersionId = osRelease.GetValueOrDefault("VERSION_ID", string.Empty),
             PackageManager = DetectPackageManager(),
-            RootFilesystem = await DetectRootFilesystemAsync()
+            RootFilesystem = rootFilesystem,
+            FilesystemSummary = rootFilesystem ?? "--"
         };
     }
 

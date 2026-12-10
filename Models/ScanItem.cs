@@ -6,24 +6,27 @@ namespace CLEAN_Util.Models;
 /// </summary>
 public sealed class ScanItem
 {
-    /// <summary>Module that produced the item (for example "apt", "journal", "btrfs").</summary>
-    public required string Module { get; init; }
+    /// <summary>Stable identifier of the item.</summary>
+    public required string Id { get; init; }
 
-    /// <summary>Human-readable description shown in the UI.</summary>
-    public required string Description { get; init; }
+    /// <summary>Module or subsystem that produced the item (for example "apt", "journal", "btrfs").</summary>
+    public required string Category { get; init; }
 
-    /// <summary>Path or resource the item refers to, when applicable.</summary>
-    public string? Path { get; init; }
+    /// <summary>Path or command the item refers to, as shown in the UI.</summary>
+    public required string TargetPathOrCommand { get; init; }
 
     /// <summary>Estimated reclaimable size in bytes. Zero when unknown.</summary>
-    public long SizeBytes { get; set; }
+    public long EstimatedBytes { get; init; }
 
     /// <summary>Risk level assigned by the module.</summary>
     public RiskLevel Risk { get; init; } = RiskLevel.Safe;
 
+    /// <summary>Extra information shown in the details column.</summary>
+    public required string Details { get; init; }
+
+    /// <summary>Whether cleaning this item requires administrative privileges.</summary>
+    public bool RequiresRoot { get; init; }
+
     /// <summary>Whether the user selected the item for cleaning.</summary>
     public bool IsSelected { get; set; }
-
-    /// <summary>Whether the item can be cleaned automatically (false = informational).</summary>
-    public bool IsCleanable { get; init; } = true;
 }
