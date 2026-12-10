@@ -77,5 +77,18 @@
 
     <Application.Styles>
         <FluentTheme />
+
+        <!-- Project convention: every button centers its label, both
+             horizontally and vertically, in all windows and dialogs.
+             ToggleButton has its own selector because Avalonia type
+             selectors do not match derived types. -->
+        <Style Selector="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ToggleButton">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
     </Application.Styles>
 </Application>

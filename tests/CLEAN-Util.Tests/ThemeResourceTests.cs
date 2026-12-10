@@ -1,46 +1,26 @@
 using System;
-using System.IO;
 using System.Linq;
-using System.Xml.Linq;
 using Xunit;
 
 namespace CLEAN_Util.Tests;
 
 public class ThemeResourceTests
 {
-    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
-
-    private static XDocument LoadAppXaml()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-
-        for (var depth = 0; depth < 10 && directory != null; depth++, directory = directory.Parent)
-        {
-            var candidate = Path.Combine(directory.FullName, "App.axaml");
-            if (File.Exists(candidate))
-            {
-                return XDocument.Load(candidate);
-            }
-        }
-
-        throw new FileNotFoundException("App.axaml was not found above the test output directory.");
-    }
-
     [Fact]
     public void LightAndDarkThemesDefineTheSameResources()
     {
-        var document = LoadAppXaml();
+        var document = AppXaml.Load();
 
         var dictionaries = document
             .Descendants()
             .Where(element =>
                 element.Name.LocalName == "ResourceDictionary" &&
-                (string?)element.Attribute(X + "Key") is "Light" or "Dark")
+                (string?)element.Attribute(AppXaml.X + "Key") is "Light" or "Dark")
             .ToDictionary(
-                element => (string)element.Attribute(X + "Key")!,
+                element => (string)element.Attribute(AppXaml.X + "Key")!,
                 element => element
                     .Elements()
-                    .Select(child => (string?)child.Attribute(X + "Key"))
+                    .Select(child => (string?)child.Attribute(AppXaml.X + "Key"))
                     .Where(key => key != null)
                     .Select(key => key!)
                     .OrderBy(key => key, StringComparer.Ordinal)
@@ -54,7 +34,7 @@ public class ThemeResourceTests
     [Fact]
     public void ApplicationFollowsTheSystemTheme()
     {
-        var document = LoadAppXaml();
+        var document = AppXaml.Load();
         var application = Assert.Single(document.Elements(), e => e.Name.LocalName == "Application");
 
         Assert.Equal("Default", (string?)application.Attribute("RequestedThemeVariant"));
