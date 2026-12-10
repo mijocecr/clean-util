@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CLEAN_Util.App"
+             RequestedThemeVariant="Default">
+    <!-- "Default" sigue el tema del sistema; "Dark" o "Light" también son válidos. -->
+
+    <Application.Styles>
+        <FluentTheme />
+    </Application.Styles>
+</Application>

@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="960" d:DesignHeight="640"
+        x:Class="CLEAN_Util.MainWindow"
+        Title="CLEAN-Util"
+        Width="960"
+        Height="640"
+        WindowStartupLocation="CenterScreen">
+    <Grid RowDefinitions="Auto,*" Margin="24">
+        <StackPanel Grid.Row="0" Spacing="6">
+            <TextBlock Text="CLEAN-Util" FontSize="30" FontWeight="Bold" />
+            <TextBlock Text="System cleanup for Linux" Opacity="0.65" />
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Margin="0,20,0,0"
+                Padding="18"
+                CornerRadius="8"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="System profile" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock x:Name="ProfileText"
+                           Text="Detecting system..."
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="ModulesText"
+                           Text="Cleanup modules will be listed here in the next stage."
+                           Opacity="0.65"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

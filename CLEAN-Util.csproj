@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <Version>0.1.0</Version>
+        <Nullable>enable</Nullable>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <AssemblyName>CLEAN-Util</AssemblyName>
+        <RootNamespace>CLEAN_Util</RootNamespace>
+
+        <!-- UI en code-behind: no usamos MVVM ni compiled bindings. -->
+        <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    </ItemGroup>
+
+    <!-- Las herramientas de diagnóstico solo se incluyen en compilaciones Debug. -->
+    <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+        <PackageReference Include="Avalonia.Diagnostics" Version="11.3.23" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Remove="tests/**/*.cs" />
+        <InternalsVisibleTo Include="CLEAN-Util.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Remove="LICENSE.txt" />
+        <Resource Include="LICENSE.txt">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </Resource>
+    </ItemGroup>
+</Project>
