@@ -19,8 +19,10 @@ Early development (`v0.1.0`). The project currently includes:
 - Avalonia 11 desktop shell with a system profile dashboard.
 - Read-only host detection (`/etc/os-release`, package manager and root filesystem).
 - CLI entry point with the planned interface (`--scan`, `--clean-safe`, `--dry-run`).
+- Shared sudo flow: `SudoEnvironment`, `ShellHelper`, in-memory credentials and
+  the startup password dialog (maximum 3 attempts, never written to disk).
 
-Cleanup modules, Btrfs snapshot management and the sudo flow are next.
+Cleanup modules and Btrfs snapshot management are next.
 
 ---
 

@@ -11,12 +11,16 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using CLEAN_Util.Helpers;
 using CLEAN_Util.Models;
+using CLEAN_Util.Views;
 
 namespace CLEAN_Util;
 
 public partial class MainWindow : Window
 {
+    private const int MaxPasswordAttempts = 3;
+
     private readonly List<ScanItem> _allItems = [];
     private CancellationTokenSource? _cts;
     private RiskLevel? _activeRiskFilter;
@@ -29,34 +33,137 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _ = InitializeSystemAsync();
+        // Never keep the admin password in memory longer than the session.
+        Closed += (_, _) => Credenciales.Clear();
     }
 
-    private async Task InitializeSystemAsync()
+    protected override async void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        await InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
     {
         AppendLog("[INFO] Detecting system profile and mount points...");
-        // Placeholder until the real detector (CleanUtil.Core) is wired in.
-        await Task.Delay(120);
-
-        _profile = new SystemProfile
+        try
         {
-            DistroName = "Linux (auto-detected)",
-            FilesystemSummary = "Btrfs (snapshots detected)",
-            HasBtrfsSnapshots = true,
-            IsRoot = false
+            _profile = await OsDetector.GetProfileAsync();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[WARN] Could not detect the system profile: {ex.Message}");
+        }
+
+        UpdateProfileUi(authenticated: false);
+
+        // Same startup flow as the rest of the *-util suite: ask for the sudo
+        // password before any privileged action is allowed.
+        AppendLog("[INFO] Requesting administrator privileges...");
+        if (!await AuthenticateAsync())
+        {
+            FooterModeText.Text = "Mode: Not authenticated";
+            return;
+        }
+
+        _profile = _profile with { IsRoot = true };
+        UpdateProfileUi(authenticated: true);
+        AppendLog("[READY] Administrator privileges available. Scan runs in dry-run mode.");
+    }
+
+    private async Task<bool> AuthenticateAsync()
+    {
+        for (var attempt = 1; attempt <= MaxPasswordAttempts; attempt++)
+        {
+            var password = await PasswordDialog.PromptAsync(this);
+            if (string.IsNullOrEmpty(password))
+            {
+                Credenciales.Clear();
+                AppendLog("[WARN] Administrator authentication cancelled.");
+                return false;
+            }
+
+            Credenciales.AdminPassword = password;
+            AppendLog("[INFO] Validating administrator password...");
+
+            var result = await Task.Run(() => ShellHelper.EjecutarComoRoot("true"));
+
+            if (result.ExitCode == ShellHelper.ExitOk)
+            {
+                AppendLog("[OK] Administrator password accepted.");
+                return true;
+            }
+
+            Credenciales.Clear();
+
+            if (result.ExitCode == ShellHelper.ExitPasswordIncorrect)
+            {
+                AppendLog($"[WARN] Incorrect administrator password (attempt {attempt} of {MaxPasswordAttempts}).");
+                if (attempt < MaxPasswordAttempts)
+                {
+                    await ShowMessageAsync("Authentication error", "Incorrect administrator password.");
+                }
+
+                continue;
+            }
+
+            AppendLog($"[ERROR] Could not authenticate with sudo: {result.Stderr}");
+            await ShowMessageAsync("Authentication error", $"Could not authenticate with sudo.{Environment.NewLine}{result.Stderr}");
+            return false;
+        }
+
+        AppendLog($"[ERROR] Authentication failed after {MaxPasswordAttempts} attempts.");
+        await ShowMessageAsync("Authentication error", $"Authentication failed after {MaxPasswordAttempts} attempts.");
+        return false;
+    }
+
+    private void UpdateProfileUi(bool authenticated)
+    {
+        var privilegeLabel = authenticated ? "Root active" : "User (sudo)";
+        SystemSummaryText.Text =
+            $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: {privilegeLabel}";
+        FilesystemStatusText.Text = _profile.FilesystemSummary;
+        ElevateButton.Content = authenticated ? "🔓 Root Active" : "🔑 Elevate (Root)";
+        ElevateButton.IsEnabled = !_isBusy && !authenticated;
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new Window
+        {
+            Width = 420,
+            Height = 190,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = title,
+            Background = Brush.Parse("#161B22"),
+            Foreground = Brush.Parse("#E6EDF3")
         };
 
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        var text = new TextBlock
         {
-            string privilegeLabel = _profile.IsRoot ? "Root active" : "User (sudo)";
-            SystemSummaryText.Text =
-                $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: {privilegeLabel}";
-            FilesystemStatusText.Text = _profile.FilesystemSummary;
-            ElevateButton.Content = _profile.IsRoot ? "🔓 Root Active" : "🔑 Elevate (Root)";
-            ElevateButton.IsEnabled = !_profile.IsRoot;
-        });
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.White
+        };
 
-        AppendLog("[READY] System ready to scan.");
+        var okButton = new Button
+        {
+            Content = "OK",
+            Width = 90,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        okButton.Click += (_, _) => dialog.Close();
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 12,
+            Children = { text, okButton }
+        };
+
+        await dialog.ShowDialog(this);
     }
 
     private async void OnScanClick(object? sender, RoutedEventArgs e)
@@ -202,19 +309,16 @@ public partial class MainWindow : Window
 
         try
         {
-            // Wire the sudo validation helper from CleanUtil.Core here.
-            await Task.Delay(250);
-            _profile = _profile with { IsRoot = true };
-
-            SystemSummaryText.Text =
-                $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: Root active";
-            ElevateButton.Content = "🔓 Root Active";
-            AppendLog("[OK] Administrative privileges available for system modules.");
-        }
-        catch (Exception ex)
-        {
-            ElevateButton.IsEnabled = true;
-            AppendLog($"[ERROR] Could not elevate privileges: {ex.Message}");
+            if (await AuthenticateAsync())
+            {
+                _profile = _profile with { IsRoot = true };
+                UpdateProfileUi(authenticated: true);
+                AppendLog("[OK] Administrative privileges available for system modules.");
+            }
+            else
+            {
+                UpdateProfileUi(authenticated: false);
+            }
         }
         finally
         {
