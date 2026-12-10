@@ -17,12 +17,15 @@ risk levels and a dry-run mode by default.
 Early development (`v0.1.0`). The project currently includes:
 
 - Avalonia 11 desktop shell with a system profile dashboard.
+- GUI tabs for cleanup candidates, Btrfs snapshots (selective deletion) and a
+  read-only large-files view that only opens the containing folder.
 - Read-only host detection (`/etc/os-release`, package manager and root filesystem).
 - CLI entry point with the planned interface (`--scan`, `--clean-safe`, `--dry-run`).
 - Shared sudo flow: `SudoEnvironment`, `ShellHelper`, in-memory credentials and
   the startup password dialog (maximum 3 attempts, never written to disk).
 
-Cleanup modules and Btrfs snapshot management are next.
+Real cleanup, snapshot and large-file scanning modules are next; the GUI
+currently uses simulated data.
 
 ---
 

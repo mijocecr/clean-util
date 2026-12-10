@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +32,10 @@ public partial class MainWindow : Window
     private bool _suppressSnapshotMasterCheckEvent;
     private bool _snapshotsLoaded;
     private readonly List<BtrfsSnapshot> _snapshots = [];
+    private bool _largeFilesLoaded;
+    private readonly List<LargeFile> _largeFiles = [];
+    private long _largeFileThresholdBytes = 500L * 1024 * 1024;
+    private string _largeFileThresholdLabel = "500 MB";
     private SystemProfile _profile = new();
 
     public MainWindow()
@@ -50,6 +56,7 @@ public partial class MainWindow : Window
         {
             RebuildVisibleRows();
             RebuildSnapshotRows();
+            RebuildLargeFileRows();
         };
     }
 
@@ -346,6 +353,10 @@ public partial class MainWindow : Window
         if (!_snapshotsLoaded && tabs.SelectedIndex == 1)
         {
             await LoadSnapshotsAsync();
+        }
+        else if (!_largeFilesLoaded && tabs.SelectedIndex == 2)
+        {
+            await LoadLargeFilesAsync();
         }
     }
 
@@ -803,6 +814,304 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------------------------------------------------------
+    // LARGE FILES TAB (read-only orientation)
+    // ---------------------------------------------------------
+
+    private async void OnLargeFileRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        await LoadLargeFilesAsync();
+    }
+
+    private async Task LoadLargeFilesAsync()
+    {
+        _largeFilesLoaded = true;
+        LargeFileSummaryText.Text = "Searching for large files...";
+        AppendLog("[INFO] Loading large files (simulation mode)...");
+
+        try
+        {
+            await Task.Delay(220);
+
+            var found = CreateDemoLargeFiles();
+            _largeFiles.Clear();
+            _largeFiles.AddRange(found);
+
+            RebuildLargeFileRows();
+            AppendLog($"[INFO] Large file list ready: {_largeFiles.Count} files (simulation).");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Could not load large files: {ex.Message}");
+            LargeFileSummaryText.Text = "Could not load large files.";
+        }
+    }
+
+    private void OnLargeFileFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton clicked)
+        {
+            return;
+        }
+
+        // Exactly one threshold stays active; clicking the active pill keeps it.
+        LargeFile100Btn.IsChecked = ReferenceEquals(clicked, LargeFile100Btn);
+        LargeFile500Btn.IsChecked = ReferenceEquals(clicked, LargeFile500Btn);
+        LargeFile1GBtn.IsChecked = ReferenceEquals(clicked, LargeFile1GBtn);
+
+        if (ReferenceEquals(clicked, LargeFile100Btn))
+        {
+            _largeFileThresholdBytes = 100L * 1024 * 1024;
+            _largeFileThresholdLabel = "100 MB";
+        }
+        else if (ReferenceEquals(clicked, LargeFile1GBtn))
+        {
+            _largeFileThresholdBytes = 1024L * 1024 * 1024;
+            _largeFileThresholdLabel = "1 GB";
+        }
+        else
+        {
+            _largeFileThresholdBytes = 500L * 1024 * 1024;
+            _largeFileThresholdLabel = "500 MB";
+        }
+
+        RebuildLargeFileRows();
+    }
+
+    private void RebuildLargeFileRows()
+    {
+        LargeFileRowsPanel.Children.Clear();
+
+        var visible = _largeFiles
+            .Where(file => file.SizeBytes >= _largeFileThresholdBytes)
+            .OrderByDescending(file => file.SizeBytes)
+            .ToList();
+
+        foreach (var file in visible)
+        {
+            LargeFileRowsPanel.Children.Add(CreateLargeFileRow(file));
+        }
+
+        LargeFileSummaryText.Text = !_largeFilesLoaded
+            ? "Open this tab to list the files that take up the most space."
+            : visible.Count == 0
+                ? $"No files ≥ {_largeFileThresholdLabel} found."
+                : $"{visible.Count} of {_largeFiles.Count} files ≥ " +
+                  $"{_largeFileThresholdLabel} · " +
+                  $"{FormatBytes(visible.Sum(file => file.SizeBytes))} total · read-only view";
+    }
+
+    private Control CreateLargeFileRow(LargeFile file)
+    {
+        var rowGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("110, 3*, 2.4*, 130, 110, 120")
+        };
+
+        var sizeText = new TextBlock
+        {
+            Text = FormatBytes(file.SizeBytes),
+            Foreground = GetBrush("AppForegroundStrongBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(sizeText, 0);
+
+        var fileText = new TextBlock
+        {
+            Text = file.FileName,
+            Foreground = GetBrush("AppForegroundStrongBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        ToolTip.SetTip(fileText, file.FullPath);
+        Grid.SetColumn(fileText, 1);
+
+        var folderText = new TextBlock
+        {
+            Text = file.DirectoryPath,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        ToolTip.SetTip(folderText, file.DirectoryPath);
+        Grid.SetColumn(folderText, 2);
+
+        var modifiedText = new TextBlock
+        {
+            Text = file.ModifiedLabel,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(modifiedText, 3);
+
+        var kindText = new TextBlock
+        {
+            Text = file.Kind,
+            Foreground = GetBrush("AppForegroundBrush"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(kindText, 4);
+
+        var openFolderButton = new Button
+        {
+            Content = "📂 Open folder",
+            Tag = file,
+            Padding = new Thickness(10, 4),
+            FontSize = 11.5,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        openFolderButton.Classes.Add("ToolbarBtn");
+        openFolderButton.Click += OnOpenLargeFileFolderClick;
+        Grid.SetColumn(openFolderButton, 5);
+
+        rowGrid.Children.AddRange(
+            [sizeText, fileText, folderText, modifiedText, kindText, openFolderButton]);
+
+        return new Border
+        {
+            Background = GetBrush("AppRowBackgroundBrush"),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 7),
+            Child = rowGrid
+        };
+    }
+
+    private void OnOpenLargeFileFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: LargeFile file })
+        {
+            return;
+        }
+
+        string folder = file.DirectoryPath;
+        if (!Directory.Exists(folder))
+        {
+            AppendLog($"[WARN] Folder does not exist: {folder}");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "xdg-open",
+                ArgumentList = { folder },
+                UseShellExecute = false
+            });
+            AppendLog($"[INFO] Opened folder: {folder}");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Could not open folder '{folder}': {ex.Message}");
+        }
+    }
+
+    private static List<LargeFile> CreateDemoLargeFiles()
+    {
+        return
+        [
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.local/share/libvirt/images/opensuse.qcow2",
+                SizeBytes = 21_478_375_424,
+                ModifiedAt = new DateTime(2026, 11, 19, 23, 2, 0),
+                Kind = "VM image"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.local/share/libvirt/images/fedora.qcow2",
+                SizeBytes = 21_478_375_424,
+                ModifiedAt = new DateTime(2026, 12, 9, 15, 52, 0),
+                Kind = "VM image"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.local/share/libvirt/images/debian13.qcow2",
+                SizeBytes = 21_478_375_424,
+                ModifiedAt = new DateTime(2026, 11, 29, 2, 27, 0),
+                Kind = "VM image"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.android/avd/Medium_Phone.avd/userdata-qemu.img.qcow2",
+                SizeBytes = 7_646_216_261,
+                ModifiedAt = new DateTime(2026, 12, 6, 23, 50, 0),
+                Kind = "Android AVD"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.config/BraveSoftware/Brave-Browser/Default/File System/003/p/00/00000004",
+                SizeBytes = 5_931_082_418,
+                ModifiedAt = new DateTime(2026, 11, 15, 23, 13, 0),
+                Kind = "Browser storage"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.ollama/models/blobs/sha256-60e05f2100071479f596b964f89f510f057ce397ea22f2833a0cfe029bfc2463",
+                SizeBytes = 4_683_074_048,
+                ModifiedAt = new DateTime(2026, 11, 13, 18, 14, 0),
+                Kind = "Model cache"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.android/avd/Medium_Phone.avd/snapshots/default_boot/ram.bin",
+                SizeBytes = 4_122_622_271,
+                ModifiedAt = new DateTime(2026, 12, 6, 23, 49, 0),
+                Kind = "Android snapshot"
+            },
+            new LargeFile
+            {
+                FullPath = "/var/cache/pacman/pkg/cuda-13.5.0-1-x86_64.pkg.tar.zst",
+                SizeBytes = 2_921_951_671,
+                ModifiedAt = new DateTime(2026, 11, 16, 18, 37, 0),
+                Kind = "Package cache"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/.cache/pip/http-v2/e/3/5/f/e/e35fee96c7b2a777c55a93f3568c256f558e7834dab1aeb1f15a0c25.body",
+                SizeBytes = 519_150_073,
+                ModifiedAt = new DateTime(2026, 11, 28, 0, 54, 0),
+                Kind = "pip cache"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Tekken.bin",
+                SizeBytes = 716_329_824,
+                ModifiedAt = new DateTime(2026, 11, 9, 2, 52, 0),
+                Kind = "Download"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Tekken.PBP",
+                SizeBytes = 642_614_908,
+                ModifiedAt = new DateTime(2022, 7, 31, 1, 16, 0),
+                Kind = "Download"
+            },
+            new LargeFile
+            {
+                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Bloody Roar.bin",
+                SizeBytes = 596_956_416,
+                ModifiedAt = new DateTime(2026, 11, 8, 21, 21, 0),
+                Kind = "Download"
+            }
+        ];
+    }
+
     private void OnRiskFilterClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton clicked)
@@ -1085,6 +1394,10 @@ public partial class MainWindow : Window
             SnapshotRefreshButton.IsEnabled = !busy;
             SnapshotSelectAllButton.IsEnabled = !busy;
             SnapshotUnselectAllButton.IsEnabled = !busy;
+            LargeFileRefreshButton.IsEnabled = !busy;
+            LargeFile100Btn.IsEnabled = !busy;
+            LargeFile500Btn.IsEnabled = !busy;
+            LargeFile1GBtn.IsEnabled = !busy;
             _isBusy = busy;
             UpdateSnapshotCounters();
             FooterModeText.Text = modeText;
