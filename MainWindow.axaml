@@ -73,10 +73,9 @@
       <DockPanel>
         <!-- Action buttons on the right -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button x:Name="ScanButton" Classes="ToolbarBtn" Content="🔍 Scan" Click="OnScanClick"/>
-          <Button x:Name="CancelButton" Classes="ToolbarBtn" Content="Cancel" Click="OnCancelClick" IsEnabled="False"/>
+          <!-- Single dynamic button: starts a scan, and becomes Cancel while an operation runs. -->
+          <Button x:Name="ScanButton" Classes="ToolbarBtn" Content="🔍 Scan" MinWidth="120" Click="OnScanButtonClick"/>
           <Button x:Name="CleanButton" Classes="PrimaryBtn" Content="Clean Selected (0 B)" Click="OnCleanClick" IsEnabled="False"/>
-          <Button x:Name="ElevateButton" Classes="ToolbarBtn" Content="🔑 Elevate (Root)" Click="OnElevateClick"/>
         </StackPanel>
 
         <!-- Title and system profile on the left -->

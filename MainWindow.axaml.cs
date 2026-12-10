@@ -26,7 +26,6 @@ public partial class MainWindow : Window
     private RiskLevel? _activeRiskFilter;
     private string _searchQuery = string.Empty;
     private bool _isBusy;
-    private bool _isElevatingRoot;
     private bool _suppressMasterCheckEvent;
     private SystemProfile _profile = new();
 
@@ -128,8 +127,6 @@ public partial class MainWindow : Window
         SystemSummaryText.Text =
             $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: {privilegeLabel}";
         FilesystemStatusText.Text = _profile.FilesystemSummary;
-        ElevateButton.Content = authenticated ? "🔓 Root Active" : "🔑 Elevate (Root)";
-        ElevateButton.IsEnabled = !_isBusy && !authenticated;
     }
 
     private async Task ShowMessageAsync(string title, string message)
@@ -171,13 +168,19 @@ public partial class MainWindow : Window
         await dialog.ShowDialog(this);
     }
 
-    private async void OnScanClick(object? sender, RoutedEventArgs e)
+    private async void OnScanButtonClick(object? sender, RoutedEventArgs e)
     {
         if (_isBusy)
         {
+            RequestOperationCancellation();
             return;
         }
 
+        await ScanAsync();
+    }
+
+    private async Task ScanAsync()
+    {
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
@@ -228,11 +231,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e)
+    private void RequestOperationCancellation()
     {
         if (_cts is { IsCancellationRequested: false })
         {
             AppendLog("[WARN] Requesting cancellation of the current operation...");
+            ScanButton.Content = "Cancelling...";
+            ScanButton.IsEnabled = false;
             _cts.Cancel();
         }
     }
@@ -298,36 +303,6 @@ public partial class MainWindow : Window
         finally
         {
             SetBusyState(false, "Mode: Audit / dry-run");
-        }
-    }
-
-    private async void OnElevateClick(object? sender, RoutedEventArgs e)
-    {
-        if (_isBusy || _isElevatingRoot || _profile.IsRoot)
-        {
-            return;
-        }
-
-        _isElevatingRoot = true;
-        ElevateButton.IsEnabled = false;
-        AppendLog("[INFO] Requesting administrative privileges for system operations...");
-
-        try
-        {
-            if (await AuthenticateAsync())
-            {
-                _profile = _profile with { IsRoot = true };
-                UpdateProfileUi(authenticated: true);
-                AppendLog("[OK] Administrative privileges available for system modules.");
-            }
-            else
-            {
-                UpdateProfileUi(authenticated: false);
-            }
-        }
-        finally
-        {
-            _isElevatingRoot = false;
         }
     }
 
@@ -603,11 +578,11 @@ public partial class MainWindow : Window
         _isBusy = busy;
         Dispatcher.UIThread.Post(() =>
         {
-            ScanButton.IsEnabled = !busy;
-            CancelButton.IsEnabled = busy;
+            // One dynamic button: Scan while idle, Cancel while an operation runs.
+            ScanButton.Content = busy ? "✖ Cancel" : "🔍 Scan";
+            ScanButton.IsEnabled = true;
             SelectSafeButton.IsEnabled = !busy;
             UnselectAllButton.IsEnabled = !busy;
-            ElevateButton.IsEnabled = !busy && !_profile.IsRoot;
             CleanButton.IsEnabled = !busy && _allItems.Any(item => item.IsSelected);
             FooterModeText.Text = modeText;
         });
