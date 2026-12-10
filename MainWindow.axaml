@@ -338,11 +338,11 @@
                 <TextBlock Text="Show files ≥" FontSize="12"
                            Foreground="{DynamicResource AppMutedForegroundBrush}"
                            VerticalAlignment="Center"/>
-                <ToggleButton x:Name="LargeFile100Btn" Classes="FilterPill" Content="100 MB"
-                              Click="OnLargeFileFilterClick"/>
-                <ToggleButton x:Name="LargeFile500Btn" Classes="FilterPill" Content="500 MB"
-                              IsChecked="True" Click="OnLargeFileFilterClick"/>
                 <ToggleButton x:Name="LargeFile1GBtn" Classes="FilterPill" Content="1 GB"
+                              Click="OnLargeFileFilterClick"/>
+                <ToggleButton x:Name="LargeFile5GBtn" Classes="FilterPill" Content="5 GB"
+                              IsChecked="True" Click="OnLargeFileFilterClick"/>
+                <ToggleButton x:Name="LargeFile10GBtn" Classes="FilterPill" Content="10 GB"
                               Click="OnLargeFileFilterClick"/>
                 <Button x:Name="LargeFileRefreshButton" Classes="ToolbarBtn" Content="↻ Refresh"
                         Padding="10,5" FontSize="12" Click="OnLargeFileRefreshClick"/>

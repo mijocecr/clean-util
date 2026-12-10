@@ -34,8 +34,8 @@ public partial class MainWindow : Window
     private readonly List<BtrfsSnapshot> _snapshots = [];
     private bool _largeFilesLoaded;
     private readonly List<LargeFile> _largeFiles = [];
-    private long _largeFileThresholdBytes = 500L * 1024 * 1024;
-    private string _largeFileThresholdLabel = "500 MB";
+    private long _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
+    private string _largeFileThresholdLabel = "5 GB";
     private SystemProfile _profile = new();
 
     public MainWindow()
@@ -855,24 +855,24 @@ public partial class MainWindow : Window
         }
 
         // Exactly one threshold stays active; clicking the active pill keeps it.
-        LargeFile100Btn.IsChecked = ReferenceEquals(clicked, LargeFile100Btn);
-        LargeFile500Btn.IsChecked = ReferenceEquals(clicked, LargeFile500Btn);
         LargeFile1GBtn.IsChecked = ReferenceEquals(clicked, LargeFile1GBtn);
+        LargeFile5GBtn.IsChecked = ReferenceEquals(clicked, LargeFile5GBtn);
+        LargeFile10GBtn.IsChecked = ReferenceEquals(clicked, LargeFile10GBtn);
 
-        if (ReferenceEquals(clicked, LargeFile100Btn))
-        {
-            _largeFileThresholdBytes = 100L * 1024 * 1024;
-            _largeFileThresholdLabel = "100 MB";
-        }
-        else if (ReferenceEquals(clicked, LargeFile1GBtn))
+        if (ReferenceEquals(clicked, LargeFile1GBtn))
         {
             _largeFileThresholdBytes = 1024L * 1024 * 1024;
             _largeFileThresholdLabel = "1 GB";
         }
+        else if (ReferenceEquals(clicked, LargeFile10GBtn))
+        {
+            _largeFileThresholdBytes = 10L * 1024 * 1024 * 1024;
+            _largeFileThresholdLabel = "10 GB";
+        }
         else
         {
-            _largeFileThresholdBytes = 500L * 1024 * 1024;
-            _largeFileThresholdLabel = "500 MB";
+            _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
+            _largeFileThresholdLabel = "5 GB";
         }
 
         RebuildLargeFileRows();
@@ -1080,34 +1080,6 @@ public partial class MainWindow : Window
                 SizeBytes = 2_921_951_671,
                 ModifiedAt = new DateTime(2026, 11, 16, 18, 37, 0),
                 Kind = "Package cache"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.cache/pip/http-v2/e/3/5/f/e/e35fee96c7b2a777c55a93f3568c256f558e7834dab1aeb1f15a0c25.body",
-                SizeBytes = 519_150_073,
-                ModifiedAt = new DateTime(2026, 11, 28, 0, 54, 0),
-                Kind = "pip cache"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Tekken.bin",
-                SizeBytes = 716_329_824,
-                ModifiedAt = new DateTime(2026, 11, 9, 2, 52, 0),
-                Kind = "Download"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Tekken.PBP",
-                SizeBytes = 642_614_908,
-                ModifiedAt = new DateTime(2022, 7, 31, 1, 16, 0),
-                Kind = "Download"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/Descargas/psxpackager-linux-x64/Bloody Roar.bin",
-                SizeBytes = 596_956_416,
-                ModifiedAt = new DateTime(2026, 11, 8, 21, 21, 0),
-                Kind = "Download"
             }
         ];
     }
@@ -1395,9 +1367,9 @@ public partial class MainWindow : Window
             SnapshotSelectAllButton.IsEnabled = !busy;
             SnapshotUnselectAllButton.IsEnabled = !busy;
             LargeFileRefreshButton.IsEnabled = !busy;
-            LargeFile100Btn.IsEnabled = !busy;
-            LargeFile500Btn.IsEnabled = !busy;
             LargeFile1GBtn.IsEnabled = !busy;
+            LargeFile5GBtn.IsEnabled = !busy;
+            LargeFile10GBtn.IsEnabled = !busy;
             _isBusy = busy;
             UpdateSnapshotCounters();
             FooterModeText.Text = modeText;
