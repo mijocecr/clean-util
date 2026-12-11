@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CLEAN_Util.MainWindow"
-        Title="CLEAN-Util — Linux audit and cleanup"
+        Title="clean-util"
         Width="1120" Height="740"
         MinWidth="960" MinHeight="620"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -113,12 +113,15 @@
             <TextBlock Text="🧹" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <StackPanel Spacing="2">
-            <TextBlock Text="CLEAN-Util v0.1.0 — Linux audit and cleanup"
-                       FontSize="15" FontWeight="Bold"
+            <TextBlock Text="Linux system cleanup"
+                       FontSize="26" FontWeight="Bold"
                        Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+            <TextBlock Text="Audit recoverable space and clean safely"
+                       FontSize="12"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"/>
             <TextBlock x:Name="SystemSummaryText"
                        Text="System: Detecting... | FS: -- | Privileges: User"
-                       FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                       FontSize="11" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
           </StackPanel>
         </StackPanel>
       </DockPanel>
