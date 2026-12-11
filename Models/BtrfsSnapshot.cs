@@ -2,6 +2,16 @@ using System;
 
 namespace CLEAN_Util.Models;
 
+/// <summary>Backend that owns a Btrfs snapshot and knows how to delete it.</summary>
+public enum SnapshotBackend
+{
+    /// <summary>Snapshot managed by a Snapper configuration.</summary>
+    Snapper,
+
+    /// <summary>Native Btrfs snapshot outside Snapper.</summary>
+    Btrfs
+}
+
 /// <summary>
 /// A Btrfs snapshot that the user can review and select for deletion.
 /// The size is an estimate of exclusively used bytes: shared extents with the
@@ -28,9 +38,24 @@ public sealed class BtrfsSnapshot
     /// <summary>Extra information shown in the details column.</summary>
     public required string Details { get; init; }
 
+    /// <summary>Backend used to delete the snapshot.</summary>
+    public SnapshotBackend Backend { get; init; } = SnapshotBackend.Btrfs;
+
+    /// <summary>Snapper configuration name, when <see cref="Backend"/> is Snapper.</summary>
+    public string? SnapperConfig { get; init; }
+
+    /// <summary>Snapper snapshot number, when <see cref="Backend"/> is Snapper.</summary>
+    public int? SnapperNumber { get; init; }
+
     /// <summary>Whether the user selected the snapshot for deletion.</summary>
     public bool IsSelected { get; set; }
 
     /// <summary>Creation time formatted for the table.</summary>
     public string CreatedLabel => CreatedAt.ToString("yyyy-MM-dd HH:mm");
+
+    /// <summary>Short source label shown in the UI.</summary>
+    public string SourceLabel => Backend == SnapshotBackend.Snapper ? "snapper" : "btrfs";
+
+    /// <summary>Snapshot number for Snapper, or a fixed label for native snapshots.</summary>
+    public string DisplayLabel => SnapperNumber is { } number ? $"#{number}" : "native";
 }

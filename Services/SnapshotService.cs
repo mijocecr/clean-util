@@ -1,0 +1,646 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using CLEAN_Util.Helpers;
+using CLEAN_Util.Models;
+
+namespace CLEAN_Util.Services;
+
+/// <summary>Result of deleting one snapshot.</summary>
+public sealed record SnapshotDeleteResult(bool Success, string Message);
+
+/// <summary>
+/// Lists and deletes real Btrfs snapshots. Snapper snapshots are managed with
+/// `snapper delete`; native snapshots under .snapshots use
+/// `btrfs subvolume delete`. Both require sudo.
+/// </summary>
+public static class SnapshotService
+{
+    public static async Task<List<BtrfsSnapshot>> ListAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (CommandLocator.Exists("snapper"))
+        {
+            var (snapperSnapshots, managesSnapshots) =
+                await ListSnapperAsync(progress, cancellationToken);
+
+            // When Snapper manages snapshots, delete through Snapper even if
+            // the list is empty: touching its .snapshots directories directly
+            // would desynchronise the Snapper database.
+            if (managesSnapshots)
+            {
+                return snapperSnapshots;
+            }
+        }
+
+        progress.Report("[INFO] No Snapper snapshots found; looking for native Btrfs snapshots...");
+        return await ListNativeAsync(progress, cancellationToken);
+    }
+
+    public static async Task<SnapshotDeleteResult> DeleteAsync(
+        BtrfsSnapshot snapshot,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (snapshot.Backend == SnapshotBackend.Snapper)
+        {
+            if (string.IsNullOrWhiteSpace(snapshot.SnapperConfig) || snapshot.SnapperNumber is null)
+            {
+                return new SnapshotDeleteResult(false, "Snapper metadata is missing.");
+            }
+
+            var command =
+                $"snapper --config {ShellHelper.Quote(snapshot.SnapperConfig)} " +
+                $"delete --sync {snapshot.SnapperNumber.Value}";
+
+            progress.Report($"[DELETE] {command}");
+            var result = await RunRootAsync(command, 300_000, cancellationToken);
+            LogOutput(result.Stdout, result.Stderr, progress);
+
+            return result.ExitCode == 0
+                ? new SnapshotDeleteResult(true, "Snapshot deleted.")
+                : new SnapshotDeleteResult(
+                    false,
+                    string.IsNullOrWhiteSpace(result.Stderr) ? result.Stdout : result.Stderr);
+        }
+
+        if (!IsSafeSnapshotPath(snapshot.SnapshotPath))
+        {
+            return new SnapshotDeleteResult(
+                false, $"Refusing to delete an unsafe snapshot path: {snapshot.SnapshotPath}");
+        }
+
+        var nativeCommand =
+            $"btrfs subvolume delete -- {ShellHelper.Quote(snapshot.SnapshotPath)}";
+
+        progress.Report($"[DELETE] {nativeCommand}");
+        var nativeResult = await RunRootAsync(nativeCommand, 300_000, cancellationToken);
+        LogOutput(nativeResult.Stdout, nativeResult.Stderr, progress);
+
+        return nativeResult.ExitCode == 0
+            ? new SnapshotDeleteResult(true, "Snapshot deleted.")
+            : new SnapshotDeleteResult(
+                false,
+                string.IsNullOrWhiteSpace(nativeResult.Stderr)
+                    ? nativeResult.Stdout
+                    : nativeResult.Stderr);
+    }
+
+    private static async Task<(List<BtrfsSnapshot> Snapshots, bool ManagesSnapshots)> ListSnapperAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var snapshots = new List<BtrfsSnapshot>();
+        bool configDirectoryPresent = HasSnapperConfigs();
+
+        var configsCommand =
+            "snapper --csvout --separator ';' list-configs --columns config,subvolume";
+        var configs = await RunRootAsync(configsCommand, 60_000, cancellationToken);
+        if (configs.ExitCode != 0)
+        {
+            progress.Report($"[WARN] snapper list-configs failed: {FirstError(configs.Stderr, configs.Stdout)}");
+            return (snapshots, configDirectoryPresent);
+        }
+
+        var configRows = CsvParser.Parse(configs.Stdout, ';');
+        if (configRows.Count < 2)
+        {
+            return (snapshots, configDirectoryPresent);
+        }
+
+        var configHeader = configRows[0];
+        int configIndex = IndexOf(configHeader, "config");
+        int subvolumeIndex = IndexOf(configHeader, "subvolume");
+
+        if (configIndex < 0)
+        {
+            return (snapshots, configDirectoryPresent);
+        }
+
+        bool managesSnapshots = configDirectoryPresent;
+        foreach (var row in configRows.Skip(1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string config = Field(row, configIndex);
+            if (string.IsNullOrWhiteSpace(config))
+            {
+                continue;
+            }
+
+            managesSnapshots = true;
+
+            string subvolume = subvolumeIndex >= 0
+                ? Field(row, subvolumeIndex)
+                : "/";
+
+            progress.Report($"[INFO] Reading Snapper configuration '{config}'...");
+            var listed = await ListSnapperConfigAsync(
+                config, subvolume, progress, cancellationToken);
+
+            snapshots.AddRange(listed);
+        }
+
+        return (snapshots, managesSnapshots);
+    }
+
+    /// <summary>
+    /// Snapper keeps one configuration file per managed subvolume under
+    /// /etc/snapper/configs. Its presence means native deletions must be left
+    /// out even if `snapper list` fails transitorily.
+    /// </summary>
+    private static bool HasSnapperConfigs()
+    {
+        try
+        {
+            return Directory.Exists("/etc/snapper/configs") &&
+                   Directory.EnumerateFiles("/etc/snapper/configs").Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<List<BtrfsSnapshot>> ListSnapperConfigAsync(
+        string config,
+        string subvolume,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var snapshots = new List<BtrfsSnapshot>();
+
+        const string columns =
+            "config,subvolume,number,default,active,type,pre-number,date,user," +
+            "used-space,cleanup,description,userdata,read-only";
+
+        string command =
+            $"snapper --csvout --separator ';' --config {ShellHelper.Quote(config)} " +
+            $"list --columns {ShellHelper.Quote(columns)}";
+
+        var result = await RunRootAsync(command, 120_000, cancellationToken);
+
+        // Older Snapper versions do not expose the read-only column. Retry
+        // with the columns that have been available for years.
+        if (result.ExitCode != 0)
+        {
+            const string legacyColumns =
+                "config,subvolume,number,default,active,type,pre-number,date,user," +
+                "used-space,cleanup,description,userdata";
+
+            command =
+                $"snapper --csvout --separator ';' --config {ShellHelper.Quote(config)} " +
+                $"list --columns {ShellHelper.Quote(legacyColumns)}";
+
+            result = await RunRootAsync(command, 120_000, cancellationToken);
+        }
+
+        if (result.ExitCode != 0)
+        {
+            progress.Report(
+                $"[WARN] snapper list failed for '{config}': {FirstError(result.Stderr, result.Stdout)}");
+            return snapshots;
+        }
+
+        var rows = CsvParser.Parse(result.Stdout, ';');
+        if (rows.Count < 2)
+        {
+            return snapshots;
+        }
+
+        var header = rows[0];
+
+        foreach (var row in rows.Skip(1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string numberText = Field(row, IndexOf(header, "number"));
+            int number = ParseSnapshotNumber(numberText);
+            if (number <= 0)
+            {
+                continue;
+            }
+
+            string active = Field(row, IndexOf(header, "active"));
+            string isDefault = Field(row, IndexOf(header, "default"));
+
+            if (string.Equals(active, "yes", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(isDefault, "yes", StringComparison.OrdinalIgnoreCase))
+            {
+                progress.Report(
+                    $"[INFO] Skipping active/default Snapper snapshot #{number}.");
+                continue;
+            }
+
+            string dateText = Field(row, IndexOf(header, "date"));
+            if (!TryParseDate(dateText, out var createdAt))
+            {
+                continue;
+            }
+
+            string rowSubvolume = Field(row, IndexOf(header, "subvolume"));
+            if (string.IsNullOrWhiteSpace(rowSubvolume))
+            {
+                rowSubvolume = subvolume;
+            }
+
+            string snapshotPath = Path.Combine(
+                rowSubvolume, ".snapshots", number.ToString(CultureInfo.InvariantCulture), "snapshot");
+
+            long exclusiveBytes = ParseSize(Field(row, IndexOf(header, "used-space")));
+            if (exclusiveBytes <= 0)
+            {
+                exclusiveBytes = await GetExclusiveBytesAsync(snapshotPath, cancellationToken);
+            }
+
+            string readOnlyText = Field(row, IndexOf(header, "read-only"));
+            bool isReadOnly = !string.Equals(readOnlyText, "no", StringComparison.OrdinalIgnoreCase);
+
+            string type = Field(row, IndexOf(header, "type"));
+            string cleanup = Field(row, IndexOf(header, "cleanup"));
+            string description = Field(row, IndexOf(header, "description"));
+
+            var details = new List<string> { "snapper", $"#{number}" };
+            if (!string.IsNullOrWhiteSpace(type))
+            {
+                details.Add(type);
+            }
+
+            if (!string.IsNullOrWhiteSpace(cleanup))
+            {
+                details.Add(cleanup);
+            }
+
+            if (!string.IsNullOrWhiteSpace(description))
+            {
+                details.Add(description);
+            }
+
+            snapshots.Add(new BtrfsSnapshot
+            {
+                SnapshotPath = snapshotPath,
+                SubvolumePath = rowSubvolume,
+                CreatedAt = createdAt,
+                ExclusiveBytes = exclusiveBytes,
+                IsReadOnly = isReadOnly,
+                Details = string.Join(" · ", details),
+                Backend = SnapshotBackend.Snapper,
+                SnapperConfig = config,
+                SnapperNumber = number
+            });
+        }
+
+        progress.Report($"[INFO] {config}: {snapshots.Count} snapshots.");
+        return snapshots;
+    }
+
+    private static async Task<List<BtrfsSnapshot>> ListNativeAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var snapshots = new List<BtrfsSnapshot>();
+        var mounts = ShellHelper.Ejecutar("findmnt -t btrfs -n -o TARGET", 15_000);
+
+        if (mounts.ExitCode != 0)
+        {
+            progress.Report($"[WARN] Could not list Btrfs mounts: {FirstError(mounts.Stderr, mounts.Stdout)}");
+            return snapshots;
+        }
+
+        foreach (var target in mounts.Stdout
+                     .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                     .Distinct(StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string snapshotsDirectory = Path.Combine(target, ".snapshots");
+            string findCommand =
+                $"find {ShellHelper.Quote(snapshotsDirectory)} -mindepth 2 -maxdepth 2 " +
+                "-type d -name snapshot -print 2>/dev/null";
+
+            var found = await RunRootAsync(findCommand, 120_000, cancellationToken);
+            foreach (var path in found.Stdout
+                         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var show = await RunRootAsync(
+                    $"btrfs subvolume show -- {ShellHelper.Quote(path)}", 60_000, cancellationToken);
+
+                if (show.ExitCode != 0)
+                {
+                    continue;
+                }
+
+                if (!TryParseSubvolumeShow(show.Stdout, out var createdAt, out bool readOnly))
+                {
+                    continue;
+                }
+
+                long exclusiveBytes = await GetExclusiveBytesAsync(path, cancellationToken);
+
+                snapshots.Add(new BtrfsSnapshot
+                {
+                    SnapshotPath = path,
+                    SubvolumePath = target,
+                    CreatedAt = createdAt,
+                    ExclusiveBytes = exclusiveBytes,
+                    IsReadOnly = readOnly,
+                    Details = "btrfs · native snapshot",
+                    Backend = SnapshotBackend.Btrfs
+                });
+            }
+        }
+
+        progress.Report($"[INFO] Native Btrfs snapshots: {snapshots.Count}.");
+        return snapshots;
+    }
+
+    private static async Task<long> GetExclusiveBytesAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        var result = await RunRootAsync(
+            $"btrfs filesystem du -s --raw -- {ShellHelper.Quote(path)}",
+            120_000,
+            cancellationToken);
+
+        if (result.ExitCode != 0)
+        {
+            return 0;
+        }
+
+        // Output:
+        //   Total Exclusive Set shared Filename
+        //   1234  5678     90         /path
+        var lines = result.Stdout
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (lines.Length < 2)
+        {
+            return 0;
+        }
+
+        var fields = lines[^1].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        return fields.Length >= 2
+               && long.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var exclusive)
+            ? exclusive
+            : 0;
+    }
+
+    internal static bool TryParseSubvolumeShow(
+        string output,
+        out DateTime createdAt,
+        out bool readOnly)
+    {
+        createdAt = default;
+        readOnly = false;
+
+        foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("Creation time:", StringComparison.OrdinalIgnoreCase))
+            {
+                TryParseDate(trimmed["Creation time:".Length..].Trim(), out createdAt);
+            }
+            else if (trimmed.StartsWith("Flags:", StringComparison.OrdinalIgnoreCase))
+            {
+                readOnly = trimmed.Contains("readonly", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return createdAt != default;
+    }
+
+    internal static bool TryParseDate(string value, out DateTime date)
+    {
+        string[] formats =
+        [
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-ddTHH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+            "yyyy-MM-ddTHH:mm:ss.FFFFFFF"
+        ];
+
+        return DateTime.TryParseExact(
+                   value.Trim(), formats, CultureInfo.InvariantCulture,
+                   DateTimeStyles.AssumeLocal, out date)
+               || DateTime.TryParse(
+                   value.Trim(), CultureInfo.InvariantCulture,
+                   DateTimeStyles.AssumeLocal, out date);
+    }
+
+    private static bool IsSafeSnapshotPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+        {
+            return false;
+        }
+
+        string full = Path.GetFullPath(path);
+        return full.Contains("/.snapshots/", StringComparison.Ordinal) &&
+               full.EndsWith("/snapshot", StringComparison.Ordinal) &&
+               !string.Equals(full, "/", StringComparison.Ordinal);
+    }
+
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunRootAsync(
+        string command,
+        int timeoutMs,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await Task.Run(
+            () => ShellHelper.EjecutarComoRoot(command, timeoutMs),
+            cancellationToken);
+    }
+
+    private static void LogOutput(
+        string stdout,
+        string stderr,
+        IProgress<string> progress)
+    {
+        foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            progress.Report($"[OUT] {line}");
+        }
+
+        foreach (var line in stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            progress.Report($"[ERR] {line}");
+        }
+    }
+
+    private static string FirstError(string stderr, string stdout) =>
+        string.IsNullOrWhiteSpace(stderr) ? stdout.Trim() : stderr.Trim();
+
+    private static string Field(IReadOnlyList<string> row, int index) =>
+        index >= 0 && index < row.Count ? row[index] : string.Empty;
+
+    private static int IndexOf(IReadOnlyList<string> header, string name)
+    {
+        for (var i = 0; i < header.Count; i++)
+        {
+            if (string.Equals(header[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Parses the Snapper snapshot number. In the table output Btrfs adds a
+    /// "-", "+" or "*" suffix to mark the mounted/default snapshots; CSV output
+    /// can inherit it on some versions.
+    /// </summary>
+    internal static int ParseSnapshotNumber(string value)
+    {
+        int index = 0;
+        while (index < value.Length && char.IsDigit(value[index]))
+        {
+            index++;
+        }
+
+        return index > 0 &&
+               int.TryParse(value[..index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : -1;
+    }
+
+    /// <summary>
+    /// Parses the values Snapper prints for used space. Depending on the
+    /// version and the CSV output it can be a raw byte count ("12345") or a
+    /// human-readable size ("1.2 GiB", "512 MiB").
+    /// </summary>
+    internal static long ParseSize(string value)
+    {
+        string text = value.Trim();
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var raw))
+        {
+            return raw;
+        }
+
+        int split = 0;
+        while (split < text.Length && (char.IsDigit(text[split]) || text[split] is '.' or ','))
+        {
+            split++;
+        }
+
+        if (split == 0)
+        {
+            return 0;
+        }
+
+        string numberText = text[..split].Replace(',', '.');
+        if (!double.TryParse(numberText, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) ||
+            amount < 0)
+        {
+            return 0;
+        }
+
+        string unit = text[split..].Trim().ToUpperInvariant();
+        double multiplier = unit switch
+        {
+            "" or "B" => 1,
+            "K" or "KB" => 1000d,
+            "KIB" => 1024d,
+            "M" or "MB" => 1000d * 1000,
+            "MIB" => 1024d * 1024,
+            "G" or "GB" => 1000d * 1000 * 1000,
+            "GIB" => 1024d * 1024 * 1024,
+            "T" or "TB" => 1000d * 1000 * 1000 * 1000,
+            "TIB" => 1024d * 1024 * 1024 * 1024,
+            _ => 0
+        };
+
+        if (multiplier == 0)
+        {
+            return 0;
+        }
+
+        double bytes = amount * multiplier;
+        return bytes >= long.MaxValue ? long.MaxValue : (long)Math.Round(bytes);
+    }
+}
+
+/// <summary>Minimal parser for the CSV emitted by Snapper.</summary>
+public static class CsvParser
+{
+    public static List<string[]> Parse(string text, char separator = ',')
+    {
+        var rows = new List<string[]>();
+        var fields = new List<string>();
+        var field = new StringBuilder();
+        bool inQuotes = false;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            char current = text[i];
+
+            if (current == '"')
+            {
+                if (inQuotes && i + 1 < text.Length && text[i + 1] == '"')
+                {
+                    field.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+
+                continue;
+            }
+
+            if (current == separator && !inQuotes)
+            {
+                fields.Add(field.ToString());
+                field.Clear();
+                continue;
+            }
+
+            if ((current == '\n' || current == '\r') && !inQuotes)
+            {
+                if (current == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    i++;
+                }
+
+                fields.Add(field.ToString());
+                field.Clear();
+
+                if (fields.Count > 1 || fields[0].Length > 0)
+                {
+                    rows.Add(fields.ToArray());
+                }
+
+                fields.Clear();
+                continue;
+            }
+
+            field.Append(current);
+        }
+
+        if (field.Length > 0 || fields.Count > 0)
+        {
+            fields.Add(field.ToString());
+            rows.Add(fields.ToArray());
+        }
+
+        return rows;
+    }
+}

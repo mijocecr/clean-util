@@ -16,6 +16,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CLEAN_Util.Helpers;
 using CLEAN_Util.Models;
+using CLEAN_Util.Services;
 using CLEAN_Util.Views;
 
 namespace CLEAN_Util;
@@ -33,12 +34,14 @@ public partial class MainWindow : Window
     private bool _suppressMasterCheckEvent;
     private bool _suppressSnapshotMasterCheckEvent;
     private bool _snapshotsLoaded;
+    private bool _snapshotsLoading;
     private readonly List<BtrfsSnapshot> _snapshots = [];
     private bool _largeFilesLoaded;
     private readonly List<LargeFile> _largeFiles = [];
     private long _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
     private string _largeFileThresholdLabel = "5 GB";
     private SystemProfile _profile = new();
+    private bool _sudoReady;
 
     public MainWindow()
     {
@@ -80,20 +83,45 @@ public partial class MainWindow : Window
             AppendLog($"[WARN] Could not detect the system profile: {ex.Message}");
         }
 
-        UpdateProfileUi(authenticated: false);
+        UpdateProfileUi();
 
         // Same startup flow as the rest of the *-util suite: ask for the sudo
         // password before any privileged action is allowed.
         AppendLog("[INFO] Requesting administrator privileges...");
-        if (!await AuthenticateAsync())
+        _sudoReady = await AuthenticateAsync();
+        UpdateProfileUi();
+
+        if (!_sudoReady)
         {
             StatusBarText.Text = "Mode: Not authenticated";
+            AppendLog("[WARN] Administrator privileges are not available. Press Scan to try again.");
             return;
         }
 
-        _profile = _profile with { IsRoot = true };
-        UpdateProfileUi(authenticated: true);
-        AppendLog("[READY] Administrator privileges available. Scan runs in dry-run mode.");
+        StatusBarText.Text = "Mode: Audit / dry-run";
+        AppendLog("[READY] Administrator privileges available. Scan runs in read-only mode until you confirm a cleanup.");
+    }
+
+    private async Task<bool> EnsureSudoAsync()
+    {
+        if (_sudoReady)
+        {
+            return true;
+        }
+
+        AppendLog("[INFO] Requesting administrator privileges...");
+        _sudoReady = await AuthenticateAsync();
+        UpdateProfileUi();
+
+        if (!_sudoReady)
+        {
+            StatusBarText.Text = "Mode: Not authenticated";
+            return false;
+        }
+
+        StatusBarText.Text = "Mode: Audit / dry-run";
+        AppendLog("[READY] Administrator privileges available.");
+        return true;
     }
 
     private async Task<bool> AuthenticateAsync()
@@ -142,9 +170,14 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private void UpdateProfileUi(bool authenticated)
+    private void UpdateProfileUi()
     {
-        var privilegeLabel = authenticated ? "Root active" : "User (sudo)";
+        string privilegeLabel = _profile.IsRoot
+            ? "Root"
+            : _sudoReady
+                ? "Sudo ready"
+                : "User (sudo)";
+
         SystemSummaryText.Text =
             $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: {privilegeLabel}";
         FilesystemStatusText.Text = _profile.FilesystemSummary;
@@ -197,6 +230,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!await EnsureSudoAsync())
+        {
+            return;
+        }
+
         // Results land on the cleanup tab, so show them even if the user
         // started the scan from the snapshots tab.
         MainTabs.SelectedIndex = 0;
@@ -210,23 +248,22 @@ public partial class MainWindow : Window
         var token = _cts.Token;
 
         SetBusyState(true, "Mode: Scanning system...");
-        AppendLog("[INFO] Starting scan in simulation mode (dry-run)...");
+        AppendLog("[INFO] Starting real scan (read-only).");
         using var loading = LoadingService.Show("Scanning the system...", this);
 
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
-
-            // Wire the real CleanUtil.Core service here:
-            // var found = await _cleanerService.ScanAsync(progress, token);
-            var found = await SimulateScanAsync(progress, token);
+            var found = await CleanupScanner.ScanAsync(
+                _profile, _sudoReady, progress, token);
 
             token.ThrowIfCancellationRequested();
 
             _allItems.Clear();
             _allItems.AddRange(found);
 
-            // Safe items are selected by default.
+            // Safe items are selected by default; cleaning still requires an
+            // explicit confirmation.
             foreach (var item in _allItems)
             {
                 item.IsSelected = item.Risk == RiskLevel.Safe;
@@ -240,7 +277,9 @@ public partial class MainWindow : Window
                 UpdateSelectionCounters();
             });
 
-            AppendLog($"[INFO] Scan complete: {_allItems.Count} items found ({FormatBytes(_allItems.Sum(item => item.EstimatedBytes))} recoverable).");
+            AppendLog(
+                $"[INFO] Scan complete: {ItemCount(_allItems.Count)} found " +
+                $"({FormatBytes(_allItems.Sum(item => item.EstimatedBytes))} recoverable).");
         }
         catch (OperationCanceledException)
         {
@@ -252,7 +291,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, "Mode: Audit / dry-run");
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
         }
     }
 
@@ -275,6 +314,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!await EnsureSudoAsync())
+        {
+            return;
+        }
+
         var selected = _allItems.Where(item => item.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -282,11 +326,40 @@ public partial class MainWindow : Window
         }
 
         bool hasAdvanced = selected.Any(item => item.Risk == RiskLevel.Advanced);
-        bool needsRoot = selected.Any(item => item.RequiresRoot) && !_profile.IsRoot;
+        long selectedBytes = selected.Sum(item => item.EstimatedBytes);
+        string preview = string.Join(Environment.NewLine,
+            selected.Select(item =>
+            {
+                string action = $"   {item.Action.Description}";
+                string paths = item.Action.MeasurementPaths.Count == 0
+                    ? string.Empty
+                    : Environment.NewLine + "   " +
+                      string.Join(", ", item.Action.MeasurementPaths);
 
-        if (hasAdvanced || needsRoot)
+                return $"• {item.Category} — {item.TargetPathOrCommand} " +
+                       $"({FormatBytes(item.EstimatedBytes)})" +
+                       Environment.NewLine + action + paths;
+            }));
+
+        string message =
+            $"Clean {ItemCount(selected.Count)} and free up to {FormatBytes(selectedBytes)}?" +
+            Environment.NewLine + Environment.NewLine +
+            "The exact actions captured by the scan will run now. This is a real cleanup." +
+            (hasAdvanced
+                ? Environment.NewLine +
+                  "The selection includes advanced items (for example the trash), so review the list carefully."
+                : "") +
+            Environment.NewLine + Environment.NewLine + preview;
+
+        bool confirmed = await ShowConfirmationAsync(
+            "Clean selected items",
+            message,
+            $"Clean {selected.Count} {Plural(selected.Count, "item", "items")}");
+
+        if (!confirmed)
         {
-            AppendLog($"[WARN] Selection includes {selected.Count} items ({FormatBytes(selected.Sum(item => item.EstimatedBytes))}) with advanced risk or system actions.");
+            AppendLog("[INFO] Cleanup cancelled.");
+            return;
         }
 
         _cts?.Dispose();
@@ -294,22 +367,54 @@ public partial class MainWindow : Window
         var token = _cts.Token;
 
         SetBusyState(true, "Mode: Running cleanup...");
-        AppendLog($"[INFO] Cleaning {selected.Count} selected items...");
+        AppendLog($"[INFO] Cleaning {ItemCount(selected.Count)} ({FormatBytes(selectedBytes)} estimated)...");
         using var loading = LoadingService.Show(
-            $"Cleaning {selected.Count} item(s)...", this);
+            $"Cleaning {ItemCount(selected.Count)}...", this);
 
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
 
-            // Wire the real CleanUtil.Core service here:
-            // await _cleanerService.CleanAsync(selected, progress, token);
-            await SimulateCleanAsync(selected, progress, token);
+            int succeeded = 0;
+            int failed = 0;
+            long measuredFreed = 0;
 
-            token.ThrowIfCancellationRequested();
+            foreach (var item in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                LoadingService.Update($"Cleaning {item.Category}...");
 
-            long freedBytes = selected.Sum(item => item.EstimatedBytes);
-            _allItems.RemoveAll(item => item.IsSelected);
+                var result = await CleanupExecutor.ExecuteAsync(item, progress, token);
+
+                if (result.Success)
+                {
+                    succeeded++;
+                    measuredFreed += result.FreedBytes;
+
+                    if (result.RemainingBytes > 0)
+                    {
+                        // The action worked but something is still there (for
+                        // example files that could not be removed). Keep the
+                        // real remaining size visible.
+                        item.EstimatedBytes = result.RemainingBytes;
+                        item.IsSelected = false;
+                    }
+                    else
+                    {
+                        _allItems.Remove(item);
+                    }
+                }
+                else
+                {
+                    failed++;
+                    if (result.RemainingBytes > 0)
+                    {
+                        item.EstimatedBytes = result.RemainingBytes;
+                    }
+
+                    item.IsSelected = false;
+                }
+            }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -318,7 +423,14 @@ public partial class MainWindow : Window
                 UpdateSelectionCounters();
             });
 
-            AppendLog($"[OK] Cleanup complete. Estimated space freed: {FormatBytes(freedBytes)}.");
+            AppendLog(
+                $"[OK] Cleanup finished: {succeeded} of {selected.Count} succeeded, " +
+                $"{FormatBytes(measuredFreed)} actually freed.");
+
+            if (failed > 0)
+            {
+                AppendLog($"[WARN] {ItemCount(failed)} could not be cleaned; review the log above.");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -330,7 +442,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, "Mode: Audit / dry-run");
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
         }
     }
 
@@ -373,27 +485,58 @@ public partial class MainWindow : Window
 
     private async Task LoadSnapshotsAsync()
     {
-        _snapshotsLoaded = true;
-        SnapshotSummaryText.Text = "Loading snapshots...";
-        AppendLog("[INFO] Loading Btrfs snapshots (simulation mode)...");
+        if (_isBusy)
+        {
+            return;
+        }
 
-        // A real btrfs scan should be wrapped with LoadingService.Show(...).
+        if (!await EnsureSudoAsync())
+        {
+            SnapshotSummaryText.Text = "Administrator privileges are required to read Btrfs snapshots.";
+            return;
+        }
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        _snapshotsLoaded = true;
+        _snapshotsLoading = true;
+        SetBusyState(true, "Mode: Loading snapshots...");
+        SnapshotSummaryText.Text = "Loading snapshots...";
+        AppendLog("[INFO] Reading real Btrfs snapshots...");
+        using var loading = LoadingService.Show("Reading Btrfs snapshots...", this);
+
         try
         {
-            await Task.Delay(220);
+            var progress = new Progress<string>(message => AppendLog(message));
+            var found = await SnapshotService.ListAsync(progress, token);
 
-            var found = CreateDemoSnapshots();
+            token.ThrowIfCancellationRequested();
+
             _snapshots.Clear();
             _snapshots.AddRange(found);
 
             RebuildSnapshotRows();
             UpdateSnapshotCounters();
-            AppendLog($"[INFO] Snapshot list ready: {_snapshots.Count} snapshots (simulation).");
+            AppendLog($"[INFO] Snapshot list ready: {SnapshotCount(_snapshots.Count)}.");
+        }
+        catch (OperationCanceledException)
+        {
+            _snapshotsLoaded = false;
+            SnapshotSummaryText.Text = "Snapshot load cancelled. Refresh to try again.";
+            AppendLog("[WARN] Snapshot load cancelled by the user.");
         }
         catch (Exception ex)
         {
+            _snapshotsLoaded = false;
             AppendLog($"[ERROR] Could not load snapshots: {ex.Message}");
             SnapshotSummaryText.Text = "Could not load snapshots.";
+        }
+        finally
+        {
+            _snapshotsLoading = false;
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
         }
     }
 
@@ -442,6 +585,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!await EnsureSudoAsync())
+        {
+            return;
+        }
+
         var selected = _snapshots
             .Where(snapshot => snapshot.IsSelected)
             .OrderByDescending(snapshot => snapshot.CreatedAt)
@@ -454,12 +602,15 @@ public partial class MainWindow : Window
 
         long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
         string paths = string.Join(Environment.NewLine,
-            selected.Select(snapshot => $"• {snapshot.SnapshotPath}"));
+            selected.Select(snapshot =>
+                $"• {snapshot.DisplayLabel} {snapshot.SnapshotPath} " +
+                $"({snapshot.SourceLabel}, {FormatBytes(snapshot.ExclusiveBytes)})"));
 
         bool confirmed = await ShowConfirmationAsync(
             "Delete Btrfs snapshots",
-            $"Delete {selected.Count} snapshot(s) ({FormatBytes(selectedBytes)})? " +
-            $"This cannot be undone.{Environment.NewLine}{Environment.NewLine}{paths}",
+            $"Delete {SnapshotCount(selected.Count)} ({FormatBytes(selectedBytes)} exclusive)? " +
+            $"This cannot be undone, but the live subvolume is never touched." +
+            Environment.NewLine + Environment.NewLine + paths,
             confirmText: $"Delete {selected.Count}");
 
         if (!confirmed)
@@ -473,28 +624,40 @@ public partial class MainWindow : Window
         var token = _cts.Token;
 
         SetBusyState(true, "Mode: Deleting snapshots...");
-        AppendLog($"[WARN] Deleting {selected.Count} snapshot(s) in simulation mode...");
+        AppendLog($"[WARN] Deleting {SnapshotCount(selected.Count)} with snapper/btrfs...");
         using var loading = LoadingService.Show(
-            $"Deleting {selected.Count} snapshot(s)...", this);
+            $"Deleting {SnapshotCount(selected.Count)}...", this);
 
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
+            int succeeded = 0;
+            int failed = 0;
 
-            // Wire the real Btrfs deletion here once the core is implemented:
-            // await _snapshotService.DeleteAsync(selected, progress, token);
-            await SimulateSnapshotDeleteAsync(selected, progress, token);
+            foreach (var snapshot in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                LoadingService.Update($"Deleting snapshot {snapshot.DisplayLabel}...");
 
-            token.ThrowIfCancellationRequested();
-
-            // Remove exactly the snapshots that were confirmed, even if the
-            // row checkboxes changed while the simulated deletion was running.
-            _snapshots.RemoveAll(selected.Contains);
+                var result = await SnapshotService.DeleteAsync(snapshot, progress, token);
+                if (result.Success)
+                {
+                    _snapshots.Remove(snapshot);
+                    succeeded++;
+                }
+                else
+                {
+                    failed++;
+                    AppendLog($"[ERR] Could not delete {snapshot.SnapshotPath}: {result.Message}");
+                }
+            }
 
             RebuildSnapshotRows();
             UpdateSnapshotCounters();
 
-            AppendLog($"[OK] {selected.Count} snapshot(s) removed. Estimated exclusive space freed: {FormatBytes(selectedBytes)} (simulation).");
+            AppendLog(
+                $"[OK] Snapshot deletion finished: {succeeded} of {selected.Count} succeeded" +
+                (failed > 0 ? $", {failed} failed." : "."));
         }
         catch (OperationCanceledException)
         {
@@ -506,7 +669,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, "Mode: Audit / dry-run");
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
         }
     }
 
@@ -658,13 +821,24 @@ public partial class MainWindow : Window
         long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
         long totalBytes = _snapshots.Sum(snapshot => snapshot.ExclusiveBytes);
 
+        DeleteSnapshotsButton.Content = $"Delete selected ({FormatBytes(selectedBytes)})";
+        DeleteSnapshotsButton.IsEnabled = !_isBusy && selected.Count > 0 && _sudoReady;
+
+        if (_snapshotsLoading)
+        {
+            SnapshotSummaryText.Text = "Loading snapshots...";
+            return;
+        }
+
+        if (!_snapshotsLoaded)
+        {
+            return;
+        }
+
         SnapshotSummaryText.Text = _snapshots.Count == 0
             ? "No snapshots found."
-            : $"{_snapshots.Count} snapshots · {FormatBytes(totalBytes)} exclusive · " +
+            : $"{SnapshotCount(_snapshots.Count)} · {FormatBytes(totalBytes)} exclusive · " +
               $"{selected.Count} selected ({FormatBytes(selectedBytes)})";
-
-        DeleteSnapshotsButton.Content = $"Delete selected ({FormatBytes(selectedBytes)})";
-        DeleteSnapshotsButton.IsEnabled = !_isBusy && selected.Count > 0;
     }
 
     private async Task<bool> ShowConfirmationAsync(string title, string message, string confirmText)
@@ -747,82 +921,6 @@ public partial class MainWindow : Window
         return await result.Task;
     }
 
-    private static List<BtrfsSnapshot> CreateDemoSnapshots()
-    {
-        var today = DateTime.Now.Date;
-
-        return
-        [
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/61/snapshot",
-                SubvolumePath = "@",
-                CreatedAt = today.AddHours(8),
-                ExclusiveBytes = 1_450_000_000,
-                IsReadOnly = true,
-                Details = "snapper · timeline"
-            },
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/60/snapshot",
-                SubvolumePath = "@home",
-                CreatedAt = today.AddHours(8),
-                ExclusiveBytes = 780_000_000,
-                IsReadOnly = true,
-                Details = "snapper · timeline"
-            },
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/59/snapshot",
-                SubvolumePath = "@",
-                CreatedAt = today.AddDays(-1).AddHours(22),
-                ExclusiveBytes = 2_100_000_000,
-                IsReadOnly = true,
-                Details = "snapper · pre-upgrade"
-            },
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/58/snapshot",
-                SubvolumePath = "@home",
-                CreatedAt = today.AddDays(-1).AddHours(22),
-                ExclusiveBytes = 1_200_000_000,
-                IsReadOnly = true,
-                Details = "snapper · pre-upgrade"
-            },
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/57/snapshot",
-                SubvolumePath = "@",
-                CreatedAt = today.AddDays(-2).AddHours(8),
-                ExclusiveBytes = 3_400_000_000,
-                IsReadOnly = true,
-                Details = "snapper · weekly"
-            },
-            new BtrfsSnapshot
-            {
-                SnapshotPath = "/.snapshots/56/snapshot",
-                SubvolumePath = "@home",
-                CreatedAt = today.AddDays(-3).AddHours(8),
-                ExclusiveBytes = 950_000_000,
-                IsReadOnly = false,
-                Details = "writable snapshot · review first"
-            }
-        ];
-    }
-
-    private static async Task SimulateSnapshotDeleteAsync(
-        IReadOnlyList<BtrfsSnapshot> snapshots,
-        IProgress<string> progress,
-        CancellationToken cancellationToken)
-    {
-        foreach (var snapshot in snapshots)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress.Report($"[DELETE] btrfs subvolume delete {snapshot.SnapshotPath}");
-            await Task.Delay(220, cancellationToken);
-        }
-    }
-
     // ---------------------------------------------------------
     // LARGE FILES TAB (read-only orientation)
     // ---------------------------------------------------------
@@ -834,26 +932,49 @@ public partial class MainWindow : Window
 
     private async Task LoadLargeFilesAsync()
     {
-        _largeFilesLoaded = true;
-        LargeFileSummaryText.Text = "Searching for large files...";
-        AppendLog("[INFO] Loading large files (simulation mode)...");
+        if (_isBusy)
+        {
+            return;
+        }
 
-        // A real filesystem scan should be wrapped with LoadingService.Show(...).
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        _largeFilesLoaded = true;
+        SetBusyState(true, "Mode: Searching large files...");
+        LargeFileSummaryText.Text = "Searching for large files...";
+        AppendLog("[INFO] Searching real files for large-file orientation...");
+        using var loading = LoadingService.Show("Searching for large files...", this);
+
         try
         {
-            await Task.Delay(220);
+            var progress = new Progress<string>(message => AppendLog(message));
+            var found = await LargeFileScanner.ScanAsync(_sudoReady, progress, token);
 
-            var found = CreateDemoLargeFiles();
+            token.ThrowIfCancellationRequested();
+
             _largeFiles.Clear();
             _largeFiles.AddRange(found);
 
             RebuildLargeFileRows();
-            AppendLog($"[INFO] Large file list ready: {_largeFiles.Count} files (simulation).");
+            AppendLog($"[INFO] Large file list ready: {ItemCount(_largeFiles.Count)} ≥ 1 GB.");
+        }
+        catch (OperationCanceledException)
+        {
+            _largeFilesLoaded = false;
+            LargeFileSummaryText.Text = "Large-file search cancelled. Refresh to try again.";
+            AppendLog("[WARN] Large-file search cancelled by the user.");
         }
         catch (Exception ex)
         {
+            _largeFilesLoaded = false;
             AppendLog($"[ERROR] Could not load large files: {ex.Message}");
             LargeFileSummaryText.Text = "Could not load large files.";
+        }
+        finally
+        {
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
         }
     }
 
@@ -1029,69 +1150,6 @@ public partial class MainWindow : Window
         {
             AppendLog($"[ERROR] Could not open folder '{folder}': {ex.Message}");
         }
-    }
-
-    private static List<LargeFile> CreateDemoLargeFiles()
-    {
-        return
-        [
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.local/share/libvirt/images/opensuse.qcow2",
-                SizeBytes = 21_478_375_424,
-                ModifiedAt = new DateTime(2026, 11, 19, 23, 2, 0),
-                Kind = "VM image"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.local/share/libvirt/images/fedora.qcow2",
-                SizeBytes = 21_478_375_424,
-                ModifiedAt = new DateTime(2026, 12, 9, 15, 52, 0),
-                Kind = "VM image"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.local/share/libvirt/images/debian13.qcow2",
-                SizeBytes = 21_478_375_424,
-                ModifiedAt = new DateTime(2026, 11, 29, 2, 27, 0),
-                Kind = "VM image"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.android/avd/Medium_Phone.avd/userdata-qemu.img.qcow2",
-                SizeBytes = 7_646_216_261,
-                ModifiedAt = new DateTime(2026, 12, 6, 23, 50, 0),
-                Kind = "Android AVD"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.config/BraveSoftware/Brave-Browser/Default/File System/003/p/00/00000004",
-                SizeBytes = 5_931_082_418,
-                ModifiedAt = new DateTime(2026, 11, 15, 23, 13, 0),
-                Kind = "Browser storage"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.ollama/models/blobs/sha256-60e05f2100071479f596b964f89f510f057ce397ea22f2833a0cfe029bfc2463",
-                SizeBytes = 4_683_074_048,
-                ModifiedAt = new DateTime(2026, 11, 13, 18, 14, 0),
-                Kind = "Model cache"
-            },
-            new LargeFile
-            {
-                FullPath = "/home/miguel/.android/avd/Medium_Phone.avd/snapshots/default_boot/ram.bin",
-                SizeBytes = 4_122_622_271,
-                ModifiedAt = new DateTime(2026, 12, 6, 23, 49, 0),
-                Kind = "Android snapshot"
-            },
-            new LargeFile
-            {
-                FullPath = "/var/cache/pacman/pkg/cuda-13.5.0-1-x86_64.pkg.tar.zst",
-                SizeBytes = 2_921_951_671,
-                ModifiedAt = new DateTime(2026, 11, 16, 18, 37, 0),
-                Kind = "Package cache"
-            }
-        ];
     }
 
     private void OnRiskFilterClick(object? sender, RoutedEventArgs e)
@@ -1276,7 +1334,7 @@ public partial class MainWindow : Window
 
         var (backgroundKey, foregroundKey, label) = item.Risk switch
         {
-            RiskLevel.Safe => ("RiskSafeBackgroundBrush", "RiskSafeForegroundBrush", "Low (Safe)"),
+            RiskLevel.Safe => ("RiskSafeBackgroundBrush", "RiskSafeForegroundBrush", "Safe"),
             RiskLevel.Moderate => ("RiskModerateBackgroundBrush", "RiskModerateForegroundBrush", "Moderate"),
             _ => ("RiskAdvancedBackgroundBrush", "RiskAdvancedForegroundBrush", "Sensitive")
         };
@@ -1360,9 +1418,9 @@ public partial class MainWindow : Window
         long selectedBytes = selected.Sum(item => item.EstimatedBytes);
         string formattedBytes = FormatBytes(selectedBytes);
 
-        SelectedSummaryText.Text = $"{formattedBytes} ({selected.Count} of {_allItems.Count} items)";
+        SelectedSummaryText.Text = $"{formattedBytes} ({selected.Count} of {_allItems.Count} {Plural(_allItems.Count, "item", "items")})";
         CleanButton.Content = $"Clean Selected ({formattedBytes})";
-        CleanButton.IsEnabled = !_isBusy && selected.Count > 0 && MainTabs?.SelectedIndex == 0;
+        CleanButton.IsEnabled = !_isBusy && _sudoReady && selected.Count > 0 && MainTabs?.SelectedIndex == 0;
     }
 
     private void SetBusyState(bool busy, string modeText)
@@ -1375,7 +1433,7 @@ public partial class MainWindow : Window
             ScanButton.IsEnabled = true;
             SelectSafeButton.IsEnabled = !busy;
             UnselectAllButton.IsEnabled = !busy;
-            CleanButton.IsEnabled = !busy && _allItems.Any(item => item.IsSelected)
+            CleanButton.IsEnabled = !busy && _sudoReady && _allItems.Any(item => item.IsSelected)
                                     && MainTabs.SelectedIndex == 0;
             SnapshotRefreshButton.IsEnabled = !busy;
             SnapshotSelectAllButton.IsEnabled = !busy;
@@ -1384,6 +1442,16 @@ public partial class MainWindow : Window
             LargeFile1GBtn.IsEnabled = !busy;
             LargeFile5GBtn.IsEnabled = !busy;
             LargeFile10GBtn.IsEnabled = !busy;
+
+            // Freeze the tables while a destructive or long operation runs so
+            // the confirmed list cannot be changed mid-flight.
+            ItemsRowsPanel.IsEnabled = !busy;
+            SnapshotRowsPanel.IsEnabled = !busy;
+            LargeFileRowsPanel.IsEnabled = !busy;
+            MasterCheckBox.IsEnabled = !busy;
+            SnapshotMasterCheckBox.IsEnabled = !busy;
+            MainTabs.IsEnabled = !busy;
+
             _isBusy = busy;
             UpdateSnapshotCounters();
             StatusBarText.Text = modeText;
@@ -1410,54 +1478,14 @@ public partial class MainWindow : Window
         });
     }
 
-    private static string FormatBytes(long bytes)
-    {
-        if (bytes <= 0)
-        {
-            return "0 B";
-        }
+    private static string FormatBytes(long bytes) => ByteFormatter.Format(bytes);
 
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        double value = bytes;
-        int index = 0;
+    private static string ItemCount(int count) =>
+        $"{count} {Plural(count, "item", "items")}";
 
-        while (value >= 1024 && index < units.Length - 1)
-        {
-            value /= 1024;
-            index++;
-        }
+    private static string SnapshotCount(int count) =>
+        $"{count} {Plural(count, "snapshot", "snapshots")}";
 
-        return index == 0
-            ? $"{value:0} {units[index]}"
-            : $"{value.ToString("0.0", CultureInfo.InvariantCulture)} {units[index]}";
-    }
-
-    private static async Task<List<ScanItem>> SimulateScanAsync(IProgress<string> progress, CancellationToken cancellationToken)
-    {
-        progress.Report("[INFO] Looking for package caches, journald logs and XDG caches...");
-        await Task.Delay(250, cancellationToken);
-
-        progress.Report("[WARN] Checking filesystems and Btrfs snapshots...");
-        await Task.Delay(250, cancellationToken);
-
-        return
-        [
-            new() { Id = "pkg-cache", Category = "Package manager", TargetPathOrCommand = "/var/cache/pacman/pkg (old cache)", EstimatedBytes = 1_850_000_000, Risk = RiskLevel.Safe, Details = "Inactive versions", RequiresRoot = true },
-            new() { Id = "flatpak-unused", Category = "Flatpak packages", TargetPathOrCommand = "flatpak uninstall --unused", EstimatedBytes = 940_000_000, Risk = RiskLevel.Safe, Details = "Orphan runtimes", RequiresRoot = false },
-            new() { Id = "journald-logs", Category = "Systemd journald", TargetPathOrCommand = "journalctl --vacuum-time=14d", EstimatedBytes = 520_000_000, Risk = RiskLevel.Safe, Details = "Rotated logs older than 14 days", RequiresRoot = true },
-            new() { Id = "xdg-thumbs", Category = "User cache (XDG)", TargetPathOrCommand = "~/.cache/thumbnails", EstimatedBytes = 310_000_000, Risk = RiskLevel.Safe, Details = "Regenerable thumbnails", RequiresRoot = false },
-            new() { Id = "dev-nuget", Category = "Development (.NET/NuGet)", TargetPathOrCommand = "~/.nuget/packages", EstimatedBytes = 1_420_000_000, Risk = RiskLevel.Moderate, Details = "Cache restorable on build", RequiresRoot = false },
-            new() { Id = "btrfs-snaps", Category = "Btrfs snapshots", TargetPathOrCommand = "snapper / btrfs subvolume", EstimatedBytes = 4_800_000_000, Risk = RiskLevel.Advanced, Details = "Retain deleted blocks", RequiresRoot = true }
-        ];
-    }
-
-    private static async Task SimulateCleanAsync(IEnumerable<ScanItem> items, IProgress<string> progress, CancellationToken cancellationToken)
-    {
-        foreach (var item in items)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress.Report($"[EXEC] Processing: {item.Category} -> {item.TargetPathOrCommand}");
-            await Task.Delay(180, cancellationToken);
-        }
-    }
+    private static string Plural(int count, string singular, string plural) =>
+        count == 1 ? singular : plural;
 }

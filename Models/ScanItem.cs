@@ -15,8 +15,11 @@ public sealed class ScanItem
     /// <summary>Path or command the item refers to, as shown in the UI.</summary>
     public required string TargetPathOrCommand { get; init; }
 
-    /// <summary>Estimated reclaimable size in bytes. Zero when unknown.</summary>
-    public long EstimatedBytes { get; init; }
+    /// <summary>
+    /// Estimated reclaimable size in bytes. It is refreshed after a cleanup
+    /// with the remaining size of the target.
+    /// </summary>
+    public long EstimatedBytes { get; set; }
 
     /// <summary>Risk level assigned by the module.</summary>
     public RiskLevel Risk { get; init; } = RiskLevel.Safe;
@@ -29,4 +32,7 @@ public sealed class ScanItem
 
     /// <summary>Whether the user selected the item for cleaning.</summary>
     public bool IsSelected { get; set; }
+
+    /// <summary>Exact operation captured by the scan for this item.</summary>
+    public required CleanupAction Action { get; init; }
 }
