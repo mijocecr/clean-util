@@ -521,60 +521,7 @@ public static class SnapshotService
     /// version and the CSV output it can be a raw byte count ("12345") or a
     /// human-readable size ("1.2 GiB", "512 MiB").
     /// </summary>
-    internal static long ParseSize(string value)
-    {
-        string text = value.Trim();
-        if (text.Length == 0)
-        {
-            return 0;
-        }
-
-        if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var raw))
-        {
-            return raw;
-        }
-
-        int split = 0;
-        while (split < text.Length && (char.IsDigit(text[split]) || text[split] is '.' or ','))
-        {
-            split++;
-        }
-
-        if (split == 0)
-        {
-            return 0;
-        }
-
-        string numberText = text[..split].Replace(',', '.');
-        if (!double.TryParse(numberText, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) ||
-            amount < 0)
-        {
-            return 0;
-        }
-
-        string unit = text[split..].Trim().ToUpperInvariant();
-        double multiplier = unit switch
-        {
-            "" or "B" => 1,
-            "K" or "KB" => 1000d,
-            "KIB" => 1024d,
-            "M" or "MB" => 1000d * 1000,
-            "MIB" => 1024d * 1024,
-            "G" or "GB" => 1000d * 1000 * 1000,
-            "GIB" => 1024d * 1024 * 1024,
-            "T" or "TB" => 1000d * 1000 * 1000 * 1000,
-            "TIB" => 1024d * 1024 * 1024 * 1024,
-            _ => 0
-        };
-
-        if (multiplier == 0)
-        {
-            return 0;
-        }
-
-        double bytes = amount * multiplier;
-        return bytes >= long.MaxValue ? long.MaxValue : (long)Math.Round(bytes);
-    }
+    internal static long ParseSize(string value) => HumanSize.Parse(value);
 }
 
 /// <summary>Minimal parser for the CSV emitted by Snapper.</summary>

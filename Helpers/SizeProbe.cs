@@ -38,16 +38,21 @@ public static class SizeProbe
     {
         try
         {
-            if (File.Exists(path))
+            if (!asRoot)
             {
-                return new FileInfo(path).Length;
+                if (File.Exists(path))
+                {
+                    return new FileInfo(path).Length;
+                }
+
+                if (!Directory.Exists(path))
+                {
+                    return 0;
+                }
             }
 
-            if (!Directory.Exists(path))
-            {
-                return 0;
-            }
-
+            // Running du as root also works for targets the user cannot stat
+            // (for example /var/lib/docker or snap revision files).
             var command = $"du -sx -B1 -- {ShellHelper.Quote(path)}";
             var result = asRoot
                 ? ShellHelper.EjecutarComoRoot(command, MeasurementTimeoutMs)

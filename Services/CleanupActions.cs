@@ -182,23 +182,30 @@ public sealed class CommandAction : CleanupAction
     private readonly string _command;
     private readonly bool _asRoot;
     private readonly IReadOnlyList<string> _measurementPaths;
+    private readonly IReadOnlyList<string>? _previewPaths;
     private readonly string _description;
 
     public CommandAction(
         string command,
         bool asRoot,
         IReadOnlyList<string> measurementPaths,
-        string description)
+        string description,
+        IReadOnlyList<string>? previewPaths = null)
     {
         _command = command;
         _asRoot = asRoot;
         _measurementPaths = measurementPaths;
+        _previewPaths = previewPaths;
         _description = description;
     }
 
     public override string Description => _description;
 
     public override IReadOnlyList<string> MeasurementPaths => _measurementPaths;
+
+    public override IReadOnlyList<string> PreviewPaths => _previewPaths ?? _measurementPaths;
+
+    public override IReadOnlyList<string> Commands => [_command];
 
     public override async Task<CleanupActionResult> ExecuteAsync(
         IProgress<string> progress,

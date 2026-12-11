@@ -31,6 +31,8 @@ public static class CleanupScanner
         await AddPackageCacheAsync(items, profile, canUseRoot, progress, cancellationToken);
         await AddJournalAsync(items, canUseRoot, progress, cancellationToken);
         await AddCoredumpsAsync(items, canUseRoot, progress, cancellationToken);
+        await AddSnapCandidatesAsync(items, canUseRoot, progress, cancellationToken);
+        await AddDockerCandidatesAsync(items, canUseRoot, progress, cancellationToken);
 
         await AddDeleteCandidateAsync(
             items, "xdg-thumbnails", "User cache (XDG)",
@@ -236,6 +238,217 @@ public static class CleanupScanner
             canUseRoot, progress, cancellationToken);
     }
 
+    private static async Task AddSnapCandidatesAsync(
+        List<ScanItem> items,
+        bool canUseRoot,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (!CommandLocator.Exists("snap"))
+        {
+            return;
+        }
+
+        if (!canUseRoot)
+        {
+            progress.Report("[WARN] Skipping Snap revisions: administrator privileges are not available.");
+            return;
+        }
+
+        progress.Report("[INFO] Checking disabled Snap revisions...");
+        var revisions = await SnapService.ListDisabledRevisionsAsync(progress, cancellationToken);
+
+        foreach (var revision in revisions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!SnapService.IsSafeSnapName(revision.Name) || revision.Revision <= 0)
+            {
+                continue;
+            }
+
+            string revisionFile =
+                $"/var/lib/snapd/snaps/{revision.Name}_{revision.Revision}.snap";
+
+            string command =
+                $"snap remove {ShellHelper.Quote(revision.Name)} " +
+                $"--revision {revision.Revision}";
+
+            var action = new CommandAction(
+                command,
+                asRoot: true,
+                [revisionFile],
+                $"Remove disabled Snap revision {revision.Name} (rev {revision.Revision})",
+                previewPaths: [revisionFile]);
+
+            await AddCandidateAsync(
+                items,
+                $"snap-{revision.Name}-{revision.Revision}",
+                $"Snap ({revision.Name})",
+                $"{revision.Name} rev {revision.Revision}",
+                RiskLevel.Moderate,
+                requiresRoot: true,
+                $"{revision.Version} · disabled revision · rollback copy",
+                action,
+                progress,
+                cancellationToken);
+        }
+    }
+
+    private static async Task AddDockerCandidatesAsync(
+        List<ScanItem> items,
+        bool canUseRoot,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (!CommandLocator.Exists("docker"))
+        {
+            return;
+        }
+
+        progress.Report("[INFO] Checking unused Docker objects...");
+        var access = await DockerService.DetectAsync(canUseRoot, progress, cancellationToken);
+
+        if (!access.Available)
+        {
+            progress.Report($"[WARN] Skipping Docker: {access.Message}");
+            return;
+        }
+
+        var containers = await DockerService.ListStoppedContainersAsync(
+            access, progress, cancellationToken);
+
+        foreach (var container in containers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string directory = Path.Combine(
+                access.RootDirectory, "containers", container.Id);
+            string command = $"docker rm {ShellHelper.Quote(container.Id)}";
+
+            var action = new CommandAction(
+                command,
+                access.AsRoot,
+                [directory],
+                $"Remove stopped container {container.Name}",
+                previewPaths: [directory]);
+
+            await AddCandidateAsync(
+                items,
+                $"docker-container-{container.Id}",
+                "Docker (container)",
+                $"{container.Name} ({ShortDockerId(container.Id)})",
+                RiskLevel.Moderate,
+                requiresRoot: access.AsRoot,
+                $"{container.Status} · {container.Image}",
+                action,
+                progress,
+                cancellationToken);
+        }
+
+        var images = await DockerService.ListDanglingImagesAsync(
+            access, progress, cancellationToken);
+
+        foreach (var image in images)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            long estimated = HumanSize.Parse(image.SizeText);
+            if (estimated <= 0)
+            {
+                continue;
+            }
+
+            string shortId = ShortDockerId(image.Id);
+            string command = $"docker rmi {ShellHelper.Quote(image.Id)}";
+
+            var action = new CommandAction(
+                command,
+                access.AsRoot,
+                [access.RootDirectory],
+                $"Remove dangling Docker image {shortId}");
+
+            await AddCandidateAsync(
+                items,
+                $"docker-image-{shortId}",
+                "Docker (dangling image)",
+                shortId,
+                RiskLevel.Safe,
+                requiresRoot: access.AsRoot,
+                "Untagged image · shared layers can reduce the freed space",
+                action,
+                progress,
+                cancellationToken,
+                estimatedBytes: estimated);
+        }
+
+        var buildCache = await DockerService.GetBuildCacheAsync(
+            access, progress, cancellationToken);
+
+        if (buildCache is { ReclaimableBytes: > 0 })
+        {
+            var action = new CommandAction(
+                "docker builder prune -f",
+                access.AsRoot,
+                [access.RootDirectory],
+                "Remove unused Docker build cache");
+
+            await AddCandidateAsync(
+                items,
+                "docker-build-cache",
+                "Docker (build cache)",
+                "unused build cache",
+                RiskLevel.Safe,
+                requiresRoot: access.AsRoot,
+                "Rebuilt on demand · active builds are not touched",
+                action,
+                progress,
+                cancellationToken,
+                estimatedBytes: buildCache.ReclaimableBytes);
+        }
+
+        var volumes = await DockerService.ListAnonymousUnusedVolumesAsync(
+            access, progress, cancellationToken);
+
+        foreach (var volume in volumes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string directory = Path.GetDirectoryName(volume.Mountpoint) ?? volume.Mountpoint;
+            string shortId = ShortDockerId(volume.Name);
+            string command = $"docker volume rm {ShellHelper.Quote(volume.Name)}";
+
+            var action = new CommandAction(
+                command,
+                access.AsRoot,
+                [directory],
+                $"Remove anonymous Docker volume {shortId}",
+                previewPaths: [directory]);
+
+            await AddCandidateAsync(
+                items,
+                $"docker-volume-{shortId}",
+                "Docker (volume)",
+                $"anonymous volume {shortId}",
+                RiskLevel.Advanced,
+                requiresRoot: access.AsRoot,
+                "Anonymous unused volume · may contain data",
+                action,
+                progress,
+                cancellationToken);
+        }
+    }
+
+    private static string ShortDockerId(string id)
+    {
+        const string prefix = "sha256:";
+        string value = id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? id[prefix.Length..]
+            : id;
+
+        return value.Length <= 12 ? value : value[..12];
+    }
+
     private static Task AddCommandCandidateAsync(
         List<ScanItem> items,
         string id,
@@ -305,18 +518,27 @@ public static class CleanupScanner
         string details,
         CleanupAction action,
         IProgress<string> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? estimatedBytes = null)
     {
-        var existing = action.MeasurementPaths
-            .Where(path => Directory.Exists(path) || File.Exists(path))
-            .ToList();
+        // Root-only targets (Docker storage, system caches) may be impossible
+        // to stat as the current user. Let the root measurement decide instead
+        // of discarding the candidate up front.
+        var measurementPaths = requiresRoot
+            ? action.MeasurementPaths
+            : action.MeasurementPaths
+                .Where(path => Directory.Exists(path) || File.Exists(path))
+                .ToList();
 
-        if (existing.Count == 0)
+        if (measurementPaths.Count == 0)
         {
             return;
         }
 
-        long size = await SizeProbe.GetSizeAsync(existing, requiresRoot, cancellationToken);
+        long size = estimatedBytes ??
+                    await SizeProbe.GetSizeAsync(
+                        measurementPaths, requiresRoot, cancellationToken);
+
         if (size <= 0)
         {
             return;

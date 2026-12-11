@@ -20,6 +20,11 @@ Early development (`v0.1.0`). The project currently includes:
 - Real cleanup scan and execution for package-manager caches (`pacman`, `apt`,
   `dnf`, `zypper`), the systemd journal, coredumps, thumbnails, trash and
   developer caches (`pip`, `npm`, Go, Cargo, NuGet, `yay`, `paru`, Electron).
+- Snap cleanup that only offers **disabled revisions**, never the active one,
+  and removes them with `snap remove <name> --revision <rev>`.
+- Docker cleanup limited to stopped containers, dangling images, unused build
+  cache and anonymous unused volumes. Running containers, tagged images and
+  named volumes are never offered.
 - Btrfs snapshots tab with real Snapper and native `.snapshots` discovery,
   per-snapshot selection, exclusive-size estimates and selective deletion.
 - Read-only large-files view backed by a real `find` scan, with 1 GB / 5 GB /
@@ -86,6 +91,11 @@ runs after typing `yes`. When stdin is redirected it additionally requires
   selected while the operation is already running.
 - Active/default Snapper snapshots and the live Btrfs subvolume are never
   offered for deletion.
+- Snap items are restricted to revisions marked `disabled`; the active revision
+  and enabled packages are never selected.
+- Docker items never include running containers, tagged images, named volumes
+  or `docker system prune -a`. Rootful Docker is only cleaned through sudo so
+  the freed space stays measurable; rootless Docker remains usable.
 - The large-files tab is read-only: it can open a containing folder but never
   deletes a file.
 

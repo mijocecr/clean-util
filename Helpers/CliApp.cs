@@ -94,7 +94,14 @@ public static class CliApp
                 if (dryRun)
                 {
                     Console.WriteLine($"            action: {item.Action.Description}");
-                    foreach (var path in item.Action.MeasurementPaths)
+
+                    foreach (var command in item.Action.Commands)
+                    {
+                        Console.WriteLine(
+                            $"            run:    {ShellHelper.RedactSecrets(command)}");
+                    }
+
+                    foreach (var path in item.Action.PreviewPaths)
                     {
                         Console.WriteLine($"            path:   {path}");
                     }
@@ -165,6 +172,17 @@ public static class CliApp
                     $"  • {item.Category}: {item.TargetPathOrCommand} " +
                     $"({ByteFormatter.Format(item.EstimatedBytes)})");
                 Console.WriteLine($"    {item.Action.Description}");
+
+                foreach (var command in item.Action.Commands)
+                {
+                    Console.WriteLine(
+                        $"    run: {ShellHelper.RedactSecrets(command)}");
+                }
+
+                foreach (var path in item.Action.PreviewPaths)
+                {
+                    Console.WriteLine($"    path: {path}");
+                }
             }
 
             Console.WriteLine();

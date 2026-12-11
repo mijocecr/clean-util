@@ -33,6 +33,16 @@ public abstract class CleanupAction
     /// </summary>
     public virtual IReadOnlyList<string> MeasurementPaths => Array.Empty<string>();
 
+    /// <summary>
+    /// Paths shown in the confirmation preview. They may differ from
+    /// <see cref="MeasurementPaths"/> when the real measurement needs a broader
+    /// directory than the object the user is selecting.
+    /// </summary>
+    public virtual IReadOnlyList<string> PreviewPaths => MeasurementPaths;
+
+    /// <summary>Exact commands the action runs, shown before confirmation.</summary>
+    public virtual IReadOnlyList<string> Commands => Array.Empty<string>();
+
     /// <summary>Executes the action. Implementations must be cancellation-aware.</summary>
     public abstract Task<CleanupActionResult> ExecuteAsync(
         IProgress<string> progress,

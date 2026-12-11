@@ -330,15 +330,21 @@ public partial class MainWindow : Window
         string preview = string.Join(Environment.NewLine,
             selected.Select(item =>
             {
-                string action = $"   {item.Action.Description}";
-                string paths = item.Action.MeasurementPaths.Count == 0
-                    ? string.Empty
-                    : Environment.NewLine + "   " +
-                      string.Join(", ", item.Action.MeasurementPaths);
+                var lines = new List<string> { $"   {item.Action.Description}" };
+
+                foreach (var command in item.Action.Commands)
+                {
+                    lines.Add($"   run: {ShellHelper.RedactSecrets(command)}");
+                }
+
+                if (item.Action.PreviewPaths.Count > 0)
+                {
+                    lines.Add("   path: " + string.Join(", ", item.Action.PreviewPaths));
+                }
 
                 return $"• {item.Category} — {item.TargetPathOrCommand} " +
                        $"({FormatBytes(item.EstimatedBytes)})" +
-                       Environment.NewLine + action + paths;
+                       Environment.NewLine + string.Join(Environment.NewLine, lines);
             }));
 
         string message =

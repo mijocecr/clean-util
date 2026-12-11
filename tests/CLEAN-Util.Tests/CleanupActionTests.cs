@@ -73,4 +73,29 @@ public class CleanupActionTests
         Assert.Equal("snapper", snapper.SourceLabel);
         Assert.Equal("btrfs", native.SourceLabel);
     }
+
+    [Fact]
+    public void CommandActionsExposeTheExactCommandAndObjectPath()
+    {
+        var action = new CommandAction(
+            "docker rm 0123456789ab",
+            asRoot: true,
+            measurementPaths: ["/var/lib/docker"],
+            description: "Remove stopped container web",
+            previewPaths: ["/var/lib/docker/containers/0123456789ab"]);
+
+        Assert.Equal(["docker rm 0123456789ab"], action.Commands);
+        Assert.Equal(["/var/lib/docker/containers/0123456789ab"], action.PreviewPaths);
+        Assert.Equal(["/var/lib/docker"], action.MeasurementPaths);
+    }
+
+    [Fact]
+    public void DeleteActionsFallBackToTheirMeasurementPathsInThePreview()
+    {
+        string path = Path.Combine(Home, ".cache", "pip");
+        var action = new DeleteContentsAction([path], asRoot: false, "Clear pip cache");
+
+        Assert.Empty(action.Commands);
+        Assert.Equal([path], action.PreviewPaths);
+    }
 }
