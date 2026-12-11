@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -22,6 +23,7 @@ namespace CLEAN_Util;
 public partial class MainWindow : Window
 {
     private const int MaxPasswordAttempts = 3;
+    private const string SuiteSignature = "Cerratonix  |  https://github.com/mijocecr";
 
     private readonly List<ScanItem> _allItems = [];
     private CancellationTokenSource? _cts;
@@ -1177,6 +1179,11 @@ public partial class MainWindow : Window
     private void OnClearLogClick(object? sender, RoutedEventArgs e)
     {
         LogTextBlock.Text = string.Empty;
+    }
+
+    private void OnStatusBarClick(object? sender, PointerPressedEventArgs e)
+    {
+        StatusBarSignatureText.Text = SuiteSignature;
     }
 
     private IEnumerable<ScanItem> GetFilteredItems()
