@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         AppendLog("[INFO] Requesting administrator privileges...");
         if (!await AuthenticateAsync())
         {
-            FooterModeText.Text = "Mode: Not authenticated";
+            StatusBarText.Text = "Mode: Not authenticated";
             return;
         }
 
@@ -1183,7 +1183,7 @@ public partial class MainWindow : Window
 
     private void OnStatusBarClick(object? sender, PointerPressedEventArgs e)
     {
-        StatusBarSignatureText.Text = SuiteSignature;
+        StatusBarText.Text = SuiteSignature;
     }
 
     private IEnumerable<ScanItem> GetFilteredItems()
@@ -1361,7 +1361,6 @@ public partial class MainWindow : Window
         string formattedBytes = FormatBytes(selectedBytes);
 
         SelectedSummaryText.Text = $"{formattedBytes} ({selected.Count} of {_allItems.Count} items)";
-        FooterSelectionText.Text = $"Selection: {selected.Count} items · {formattedBytes} to free";
         CleanButton.Content = $"Clean Selected ({formattedBytes})";
         CleanButton.IsEnabled = !_isBusy && selected.Count > 0 && MainTabs?.SelectedIndex == 0;
     }
@@ -1387,7 +1386,7 @@ public partial class MainWindow : Window
             LargeFile10GBtn.IsEnabled = !busy;
             _isBusy = busy;
             UpdateSnapshotCounters();
-            FooterModeText.Text = modeText;
+            StatusBarText.Text = modeText;
         });
     }
 

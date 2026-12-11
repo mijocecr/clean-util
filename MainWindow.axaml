@@ -166,19 +166,11 @@
       <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="{DynamicResource AppSurfaceBrush}"
               BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="6" Padding="10,6" Margin="0,8,0,0"
-              Cursor="Hand" PointerPressed="OnStatusBarClick"
-              ToolTip.Tip="Click to show the suite signature.">
-        <Grid ColumnDefinitions="*,Auto,*">
-          <TextBlock x:Name="FooterSelectionText" Grid.Column="0"
-                     Text="Selection: 0 items · 0 B to free"
-                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
-          <TextBlock x:Name="FooterModeText" Grid.Column="1"
-                     Text="Mode: Audit / dry-run"
-                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
-          <TextBlock x:Name="StatusBarSignatureText" Grid.Column="2" Text="clean-util suite"
-                     HorizontalAlignment="Right"
-                     FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}" VerticalAlignment="Center"/>
-        </Grid>
+              PointerPressed="OnStatusBarClick">
+        <TextBlock x:Name="StatusBarText" Text="Mode: Audit / dry-run"
+                   TextAlignment="Center" HorizontalAlignment="Stretch"
+                   FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}"
+                   VerticalAlignment="Center"/>
       </Border>
 
       <!-- Audit console -->
