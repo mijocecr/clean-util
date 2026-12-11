@@ -32,6 +32,12 @@ public sealed class BtrfsSnapshot
     /// <summary>Estimated space that would be freed by deleting the snapshot.</summary>
     public long ExclusiveBytes { get; init; }
 
+    /// <summary>
+    /// False when Btrfs cannot report an exclusive size (for example because
+    /// quotas are disabled). The UI then shows "unknown" instead of "0 B".
+    /// </summary>
+    public bool SizeKnown { get; init; } = true;
+
     /// <summary>Whether the snapshot is mounted read-only.</summary>
     public bool IsReadOnly { get; init; } = true;
 

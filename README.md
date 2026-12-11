@@ -27,6 +27,8 @@ Early development (`v0.1.0`). The project currently includes:
   named volumes are never offered.
 - Btrfs snapshots tab with real Snapper and native `.snapshots` discovery,
   per-snapshot selection, exclusive-size estimates and selective deletion.
+  When Btrfs quotas (qgroups) are disabled, the list still loads instantly and
+  sizes are shown as `unknown` instead of a misleading `0 B`.
 - Read-only large-files view backed by a real `find` scan, with 1 GB / 5 GB /
   10 GB thresholds (5 GB by default) and an `Open folder` action per row.
 - Read-only host detection (`/etc/os-release`, package manager, root
@@ -91,6 +93,9 @@ runs after typing `yes`. When stdin is redirected it additionally requires
   selected while the operation is already running.
 - Active/default Snapper snapshots and the live Btrfs subvolume are never
   offered for deletion.
+- Snapshot sizes are only measured when quotas are enabled. Otherwise the
+  expensive per-snapshot `btrfs filesystem du` walk is skipped, so opening the
+  tab stays fast and the UI clearly reports that sizes are unavailable.
 - Snap items are restricted to revisions marked `disabled`; the active revision
   and enabled packages are never selected.
 - Docker items never include running containers, tagged images, named volumes

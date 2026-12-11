@@ -217,6 +217,8 @@ public static class SnapshotService
         }
 
         var header = rows[0];
+        bool? quotasEnabled = null;
+        bool warnedQuotas = false;
 
         foreach (var row in rows.Skip(1))
         {
@@ -255,10 +257,42 @@ public static class SnapshotService
             string snapshotPath = Path.Combine(
                 rowSubvolume, ".snapshots", number.ToString(CultureInfo.InvariantCulture), "snapshot");
 
-            long exclusiveBytes = ParseSize(Field(row, IndexOf(header, "used-space")));
-            if (exclusiveBytes <= 0)
+            string usedSpaceText = Field(row, IndexOf(header, "used-space"));
+            long exclusiveBytes = ParseSize(usedSpaceText);
+            bool sizeKnown = true;
+
+            // Snapper leaves used-space empty when Btrfs quotas (qgroups) are
+            // disabled. The per-snapshot fallback then walks the whole tree,
+            // takes several seconds and still cannot report a trustworthy
+            // exclusive size, so it is only attempted with quotas enabled.
+            if (string.IsNullOrWhiteSpace(usedSpaceText))
             {
-                exclusiveBytes = await GetExclusiveBytesAsync(snapshotPath, cancellationToken);
+                quotasEnabled ??= await HasQuotasEnabledAsync(rowSubvolume, cancellationToken);
+
+                if (quotasEnabled == true)
+                {
+                    var measured = await GetExclusiveBytesAsync(snapshotPath, cancellationToken);
+                    if (measured is { } bytes)
+                    {
+                        exclusiveBytes = bytes;
+                    }
+                    else
+                    {
+                        sizeKnown = false;
+                    }
+                }
+                else
+                {
+                    sizeKnown = false;
+
+                    if (!warnedQuotas)
+                    {
+                        progress.Report(
+                            "[WARN] Btrfs quotas are disabled; snapshot sizes cannot be " +
+                            "calculated. The list is shown without sizes.");
+                        warnedQuotas = true;
+                    }
+                }
             }
 
             string readOnlyText = Field(row, IndexOf(header, "read-only"));
@@ -284,12 +318,18 @@ public static class SnapshotService
                 details.Add(description);
             }
 
+            if (!sizeKnown)
+            {
+                details.Add("size unavailable");
+            }
+
             snapshots.Add(new BtrfsSnapshot
             {
                 SnapshotPath = snapshotPath,
                 SubvolumePath = rowSubvolume,
                 CreatedAt = createdAt,
                 ExclusiveBytes = exclusiveBytes,
+                SizeKnown = sizeKnown,
                 IsReadOnly = isReadOnly,
                 Details = string.Join(" · ", details),
                 Backend = SnapshotBackend.Snapper,
@@ -315,6 +355,8 @@ public static class SnapshotService
             return snapshots;
         }
 
+        bool warnedQuotas = false;
+
         foreach (var target in mounts.Stdout
                      .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                      .Distinct(StringComparer.Ordinal))
@@ -327,6 +369,9 @@ public static class SnapshotService
                 "-type d -name snapshot -print 2>/dev/null";
 
             var found = await RunRootAsync(findCommand, 120_000, cancellationToken);
+            bool quotasEnabled = false;
+            bool quotasChecked = false;
+
             foreach (var path in found.Stdout
                          .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -345,7 +390,49 @@ public static class SnapshotService
                     continue;
                 }
 
-                long exclusiveBytes = await GetExclusiveBytesAsync(path, cancellationToken);
+                long exclusiveBytes = 0;
+                bool sizeKnown = true;
+
+                // `btrfs filesystem du` walks the complete snapshot tree. It
+                // only yields a trustworthy exclusive size with qgroups, so
+                // skip it when quotas are disabled instead of blocking the
+                // snapshot list for several minutes.
+                if (!quotasChecked)
+                {
+                    quotasEnabled = await HasQuotasEnabledAsync(target, cancellationToken);
+                    quotasChecked = true;
+                }
+
+                if (quotasEnabled)
+                {
+                    var measured = await GetExclusiveBytesAsync(path, cancellationToken);
+                    if (measured is { } bytes)
+                    {
+                        exclusiveBytes = bytes;
+                    }
+                    else
+                    {
+                        sizeKnown = false;
+                    }
+                }
+                else
+                {
+                    sizeKnown = false;
+
+                    if (!warnedQuotas)
+                    {
+                        progress.Report(
+                            "[WARN] Btrfs quotas are disabled; native snapshot sizes " +
+                            "cannot be calculated. The list is shown without sizes.");
+                        warnedQuotas = true;
+                    }
+                }
+
+                var details = new List<string> { "btrfs", "native snapshot" };
+                if (!sizeKnown)
+                {
+                    details.Add("size unavailable");
+                }
 
                 snapshots.Add(new BtrfsSnapshot
                 {
@@ -353,8 +440,9 @@ public static class SnapshotService
                     SubvolumePath = target,
                     CreatedAt = createdAt,
                     ExclusiveBytes = exclusiveBytes,
+                    SizeKnown = sizeKnown,
                     IsReadOnly = readOnly,
-                    Details = "btrfs · native snapshot",
+                    Details = string.Join(" · ", details),
                     Backend = SnapshotBackend.Btrfs
                 });
             }
@@ -364,7 +452,7 @@ public static class SnapshotService
         return snapshots;
     }
 
-    private static async Task<long> GetExclusiveBytesAsync(
+    private static async Task<long?> GetExclusiveBytesAsync(
         string path,
         CancellationToken cancellationToken)
     {
@@ -375,7 +463,7 @@ public static class SnapshotService
 
         if (result.ExitCode != 0)
         {
-            return 0;
+            return null;
         }
 
         // Output:
@@ -386,14 +474,48 @@ public static class SnapshotService
 
         if (lines.Length < 2)
         {
-            return 0;
+            return null;
         }
 
         var fields = lines[^1].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         return fields.Length >= 2
                && long.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var exclusive)
             ? exclusive
-            : 0;
+            : null;
+    }
+
+    private static async Task<bool> HasQuotasEnabledAsync(
+        string subvolume,
+        CancellationToken cancellationToken)
+    {
+        var result = await RunRootAsync(
+            $"btrfs quota status {ShellHelper.Quote(subvolume)}",
+            15_000,
+            cancellationToken);
+
+        return result.ExitCode == 0 && IsQuotaEnabled(result.Stdout);
+    }
+
+    /// <summary>
+    /// Parses the output of `btrfs quota status`. Quotas are disabled by
+    /// default on most distributions and Snapper cannot report used-space
+    /// without them.
+    /// </summary>
+    internal static bool IsQuotaEnabled(string output)
+    {
+        foreach (string line in output.Split('\n'))
+        {
+            int index = line.IndexOf("Enabled:", StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            string value = line[(index + "Enabled:".Length)..].Trim();
+            return value.StartsWith("yes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     internal static bool TryParseSubvolumeShow(

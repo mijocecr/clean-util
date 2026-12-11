@@ -46,6 +46,17 @@ public class SnapshotServiceTests
         Assert.Equal(new DateTime(year, month, day, hour, minute, second), date);
     }
 
+    [Theory]
+    [InlineData("Quotas on /:\n  Enabled: no\n", false)]
+    [InlineData("Quotas on /:\n  Enabled: yes\n", true)]
+    [InlineData("Quotas on /:\n  Enabled: yes (rescan needed)\n", true)]
+    [InlineData("", false)]
+    [InlineData("ERROR: can't list qgroups: quotas not enabled", false)]
+    public void ParsesBtrfsQuotaStatus(string output, bool expected)
+    {
+        Assert.Equal(expected, SnapshotService.IsQuotaEnabled(output));
+    }
+
     [Fact]
     public void ParsesBtrfsSubvolumeShowMetadata()
     {

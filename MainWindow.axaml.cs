@@ -606,15 +606,20 @@ public partial class MainWindow : Window
             return;
         }
 
-        long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
+        long selectedBytes = selected.Where(snapshot => snapshot.SizeKnown)
+            .Sum(snapshot => snapshot.ExclusiveBytes);
+        int selectedUnknown = selected.Count(snapshot => !snapshot.SizeKnown);
+        string selectedSizeLabel = selectedUnknown == 0
+            ? $"{FormatBytes(selectedBytes)} exclusive"
+            : $"{FormatBytes(selectedBytes)} known + {selectedUnknown} unknown";
         string paths = string.Join(Environment.NewLine,
             selected.Select(snapshot =>
                 $"• {snapshot.DisplayLabel} {snapshot.SnapshotPath} " +
-                $"({snapshot.SourceLabel}, {FormatBytes(snapshot.ExclusiveBytes)})"));
+                $"({snapshot.SourceLabel}, {SnapshotSizeLabel(snapshot)})"));
 
         bool confirmed = await ShowConfirmationAsync(
             "Delete Btrfs snapshots",
-            $"Delete {SnapshotCount(selected.Count)} ({FormatBytes(selectedBytes)} exclusive)? " +
+            $"Delete {SnapshotCount(selected.Count)} ({selectedSizeLabel})? " +
             $"This cannot be undone, but the live subvolume is never touched." +
             Environment.NewLine + Environment.NewLine + paths,
             confirmText: $"Delete {selected.Count}");
@@ -747,7 +752,7 @@ public partial class MainWindow : Window
 
         var sizeText = new TextBlock
         {
-            Text = FormatBytes(snapshot.ExclusiveBytes),
+            Text = SnapshotSizeLabel(snapshot),
             Foreground = GetBrush("AppForegroundStrongBrush"),
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
@@ -824,10 +829,21 @@ public partial class MainWindow : Window
     private void UpdateSnapshotCounters()
     {
         var selected = _snapshots.Where(snapshot => snapshot.IsSelected).ToList();
-        long selectedBytes = selected.Sum(snapshot => snapshot.ExclusiveBytes);
-        long totalBytes = _snapshots.Sum(snapshot => snapshot.ExclusiveBytes);
+        long selectedBytes = selected.Where(snapshot => snapshot.SizeKnown)
+            .Sum(snapshot => snapshot.ExclusiveBytes);
+        int selectedUnknown = selected.Count(snapshot => !snapshot.SizeKnown);
+        long totalBytes = _snapshots.Where(snapshot => snapshot.SizeKnown)
+            .Sum(snapshot => snapshot.ExclusiveBytes);
+        int totalUnknown = _snapshots.Count(snapshot => !snapshot.SizeKnown);
 
-        DeleteSnapshotsButton.Content = $"Delete selected ({FormatBytes(selectedBytes)})";
+        string selectedLabel = selectedUnknown == 0
+            ? FormatBytes(selectedBytes)
+            : $"{FormatBytes(selectedBytes)} + {selectedUnknown} unknown";
+        string totalLabel = totalUnknown == 0
+            ? FormatBytes(totalBytes)
+            : $"{FormatBytes(totalBytes)} + {totalUnknown} unknown";
+
+        DeleteSnapshotsButton.Content = $"Delete selected ({selectedLabel})";
         DeleteSnapshotsButton.IsEnabled = !_isBusy && selected.Count > 0 && _sudoReady;
 
         if (_snapshotsLoading)
@@ -843,8 +859,8 @@ public partial class MainWindow : Window
 
         SnapshotSummaryText.Text = _snapshots.Count == 0
             ? "No snapshots found."
-            : $"{SnapshotCount(_snapshots.Count)} · {FormatBytes(totalBytes)} exclusive · " +
-              $"{selected.Count} selected ({FormatBytes(selectedBytes)})";
+            : $"{SnapshotCount(_snapshots.Count)} · {totalLabel} exclusive · " +
+              $"{selected.Count} selected ({selectedLabel})";
     }
 
     private async Task<bool> ShowConfirmationAsync(string title, string message, string confirmText)
@@ -1485,6 +1501,9 @@ public partial class MainWindow : Window
     }
 
     private static string FormatBytes(long bytes) => ByteFormatter.Format(bytes);
+
+    private static string SnapshotSizeLabel(BtrfsSnapshot snapshot) =>
+        snapshot.SizeKnown ? FormatBytes(snapshot.ExclusiveBytes) : "unknown";
 
     private static string ItemCount(int count) =>
         $"{count} {Plural(count, "item", "items")}";
