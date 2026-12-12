@@ -13,8 +13,6 @@ namespace CLEAN_Util.Helpers;
 /// </summary>
 public static class OsDetector
 {
-    private static readonly string[] SupportedManagers = ["pacman", "apt", "dnf", "zypper"];
-
     public static async Task<SystemProfile> GetProfileAsync()
     {
         var osRelease = ReadOsRelease();
@@ -71,7 +69,7 @@ public static class OsDetector
 
     private static string DetectPackageManager()
     {
-        foreach (var manager in SupportedManagers)
+        foreach (var manager in PackageManagerCatalog.DetectionOrder)
         {
             if (IsOnPath(manager))
             {

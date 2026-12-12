@@ -17,14 +17,26 @@ risk levels and a dry-run mode by default.
 Early development (`v0.1.0`). The project currently includes:
 
 - Avalonia 11 desktop shell with a system profile dashboard.
-- Real cleanup scan and execution for package-manager caches (`pacman`, `apt`,
-  `dnf`, `zypper`), the systemd journal, coredumps, thumbnails, trash and
-  developer caches (`pip`, `npm`, Go, Cargo, NuGet, `yay`, `paru`, Electron).
+- Real cleanup scan and execution for package caches across the major modern
+  distributions: Arch/Manjaro/CachyOS (`pacman`), Debian/Ubuntu/Mint/Pop!_OS/
+  Kali (`apt`), Fedora/RHEL/Rocky/Alma (`dnf`, `dnf5`), openSUSE (`zypper`),
+  Alpine (`apk`), Void (`xbps`), Solus (`eopkg`), Gentoo (`Portage`), Clear
+  Linux (`swupd`), Mageia (`urpmi`) and Fedora atomic (`rpm-ostree`). NixOS is
+  detected; its store is intentionally left alone because it is not a package
+  cache.
+- The systemd journal, coredumps, thumbnails, trash, browser web caches
+  (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera) and a broad set of
+  developer caches: pip, uv, npm, pnpm, Yarn, Bun, Deno, Go, Cargo, NuGet,
+  Maven, Gradle, Composer, Conda, ccache, sccache, rustup, Playwright,
+  Puppeteer, Hugging Face, VS Code, JetBrains, `yay`, `paru` and Electron.
 - Snap cleanup that only offers **disabled revisions**, never the active one,
   and removes them with `snap remove <name> --revision <rev>`.
-- Docker cleanup limited to stopped containers, dangling images, unused build
-  cache and anonymous unused volumes. Running containers, tagged images and
-  named volumes are never offered.
+- Docker **and Podman** cleanup limited to stopped containers, dangling images,
+  unused build cache and anonymous unused volumes. Running containers, tagged
+  images and named volumes are never offered.
+- Flatpak cleanup that only runs `flatpak uninstall --unused`, so it removes
+  runtimes no installed application uses and lets Flatpak handle locale and
+  debug extensions itself.
 - Btrfs snapshots tab with real Snapper and native `.snapshots` discovery,
   per-snapshot selection, exclusive-size estimates and selective deletion.
   When Btrfs quotas (qgroups) are disabled, the list still loads instantly and
@@ -44,6 +56,26 @@ The cleanup executor runs exactly the actions captured by the scan, measures
 each target before and after, and reports the space that was actually freed.
 Snapshots and large files remain separate tabs so the cleanup tab never acts on
 rows the user cannot see.
+
+### Distribution coverage
+
+| Family | Examples | Package cache module |
+| --- | --- | --- |
+| Arch | Arch, Manjaro, EndeavourOS, CachyOS, Garuda | `paccache -r` or `pacman -Sc` |
+| Debian/Ubuntu | Debian, Ubuntu, Mint, Pop!_OS, Kali, Zorin, elementary, MX | `apt-get clean` |
+| Fedora/RHEL | Fedora, RHEL, CentOS Stream, Rocky, Alma, Nobara, Amazon Linux | `dnf clean` / `dnf5 clean` |
+| openSUSE | Leap, Tumbleweed, SLES | `zypper clean --all` |
+| Alpine | Alpine Linux | `apk cache clean` |
+| Void | Void Linux | `xbps-remove -O` |
+| Solus | Solus | `eopkg clean -y` |
+| Gentoo | Gentoo, Funtoo | Portage `distfiles` cache |
+| Clear Linux | Intel Clear Linux | `swupd clean --all` |
+| Mageia | Mageia | `urpmi --clean` |
+| Fedora atomic | Silverblue, Kinoite, Bazzite, Aurora, Bluefin | `rpm-ostree cleanup -m` |
+
+Container cleanup, Flatpak, Snap, systemd and developer caches are
+distribution-independent and appear whenever the corresponding tool and data
+exist.
 
 ---
 
@@ -105,9 +137,16 @@ runs after typing `yes`. When stdin is redirected it additionally requires
   only qgroup accounting data, never snapshots or files.
 - Snap items are restricted to revisions marked `disabled`; the active revision
   and enabled packages are never selected.
-- Docker items never include running containers, tagged images, named volumes
-  or `docker system prune -a`. Rootful Docker is only cleaned through sudo so
-  the freed space stays measurable; rootless Docker remains usable.
+- Docker and Podman follow the same conservative rules. Items never include
+  running containers, tagged images, named volumes or `system prune -a`.
+  Rootful engines are only cleaned through sudo so the freed space stays
+  measurable; rootless engines remain usable.
+- Flatpak cleanup only offers `flatpak uninstall --unused`, which removes
+  runtimes no installed application uses. The scan reports a lower-bound size
+  from the unused runtimes, and the executor reports the actual freed bytes.
+- Package-cache commands are fixed per manager and only touch the documented
+  cache directories. The Gentoo source cache is cleared as a directory action;
+  no package database or installed file is modified.
 - The large-files tab is read-only: it can open a containing folder but never
   deletes a file.
 

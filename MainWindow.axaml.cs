@@ -181,8 +181,13 @@ public partial class MainWindow : Window
                 ? "Sudo ready"
                 : "User (sudo)";
 
+        string managerLabel = _profile.HasPackageManager
+            ? PackageManagerCatalog.GetDisplayName(_profile.PackageManager)
+            : "none";
+
         SystemSummaryText.Text =
-            $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | Privileges: {privilegeLabel}";
+            $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | " +
+            $"Packages: {managerLabel} | Privileges: {privilegeLabel}";
         FilesystemStatusText.Text = _profile.FilesystemSummary;
     }
 

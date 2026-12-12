@@ -55,7 +55,7 @@ public static class CliApp
         var profile = await OsDetector.GetProfileAsync();
         Console.WriteLine(
             $"System: {profile.PrettyName} | Package manager: " +
-            $"{(profile.HasPackageManager ? profile.PackageManager : "none")} | " +
+            $"{(profile.HasPackageManager ? PackageManagerCatalog.GetDisplayName(profile.PackageManager) : "none")} | " +
             $"Root filesystem: {profile.FilesystemSummary}");
 
         bool canUseRoot = TryAuthenticateForScan();

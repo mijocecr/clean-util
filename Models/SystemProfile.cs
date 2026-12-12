@@ -21,7 +21,10 @@ public sealed record SystemProfile
     /// <summary>Version ID from /etc/os-release, when present.</summary>
     public string VersionId { get; init; } = string.Empty;
 
-    /// <summary>Package manager executable detected on PATH (pacman, apt, dnf, zypper).</summary>
+    /// <summary>
+    /// Package manager executable detected on PATH (pacman, apt, dnf, zypper,
+    /// apk, xbps-install, eopkg, emerge, swupd, dnf5, urpmi, rpm-ostree, nix).
+    /// </summary>
     public string PackageManager { get; init; } = string.Empty;
 
     /// <summary>Filesystem type of the root mount, when it can be detected.</summary>

@@ -32,7 +32,9 @@ public static class CleanupScanner
         await AddJournalAsync(items, canUseRoot, progress, cancellationToken);
         await AddCoredumpsAsync(items, canUseRoot, progress, cancellationToken);
         await AddSnapCandidatesAsync(items, canUseRoot, progress, cancellationToken);
-        await AddDockerCandidatesAsync(items, canUseRoot, progress, cancellationToken);
+        await AddContainerCandidatesAsync(items, "docker", canUseRoot, progress, cancellationToken);
+        await AddContainerCandidatesAsync(items, "podman", canUseRoot, progress, cancellationToken);
+        await AddFlatpakCandidatesAsync(items, canUseRoot, progress, cancellationToken);
 
         await AddDeleteCandidateAsync(
             items, "xdg-thumbnails", "User cache (XDG)",
@@ -121,7 +123,116 @@ public static class CleanupScanner
             "Clear Electron cache",
             canUseRoot, progress, cancellationToken);
 
+        await AddAdditionalDevelopmentCachesAsync(
+            items, home, cacheHome, dataHome, canUseRoot, progress, cancellationToken);
+
         return items;
+    }
+
+    private static async Task AddAdditionalDevelopmentCachesAsync(
+        List<ScanItem> items,
+        string home,
+        string cacheHome,
+        string dataHome,
+        bool canUseRoot,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var caches = new (string Id, string Category, string Path, RiskLevel Risk,
+            string Details, string Description)[]
+        {
+            ("uv-cache", "Development (uv)", Path.Combine(cacheHome, "uv"),
+                RiskLevel.Safe, "Python package downloads · restored on demand",
+                "Clear uv cache"),
+            ("pre-commit-cache", "Development (pre-commit)", Path.Combine(cacheHome, "pre-commit"),
+                RiskLevel.Safe, "Git hook environments · rebuilt on demand",
+                "Clear pre-commit cache"),
+            ("pnpm-store", "Development (pnpm)", Path.Combine(dataHome, "pnpm", "store"),
+                RiskLevel.Safe, "pnpm content-addressable store · restored on demand",
+                "Clear pnpm store"),
+            ("yarn-cache", "Development (Yarn)", Path.Combine(cacheHome, "yarn"),
+                RiskLevel.Safe, "Yarn package cache · restored on demand",
+                "Clear Yarn cache"),
+            ("bun-cache", "Development (Bun)", Path.Combine(home, ".bun", "install", "cache"),
+                RiskLevel.Safe, "Bun package cache · restored on demand",
+                "Clear Bun cache"),
+            ("deno-cache", "Development (Deno)", Path.Combine(cacheHome, "deno"),
+                RiskLevel.Safe, "Deno downloads · restored on demand",
+                "Clear Deno cache"),
+            ("zig-cache", "Development (Zig)", Path.Combine(cacheHome, "zig"),
+                RiskLevel.Safe, "Zig compilation cache · rebuilt on demand",
+                "Clear Zig cache"),
+            ("gradle-cache", "Development (Gradle)", Path.Combine(home, ".gradle", "caches"),
+                RiskLevel.Moderate, "Dependency and build caches · restored on the next build",
+                "Clear Gradle caches"),
+            ("maven-repo", "Development (Maven)", Path.Combine(home, ".m2", "repository"),
+                RiskLevel.Moderate, "Downloaded artifacts · restored on the next build",
+                "Clear Maven repository"),
+            ("composer-cache", "Development (Composer)", Path.Combine(cacheHome, "composer"),
+                RiskLevel.Safe, "PHP package downloads · restored on demand",
+                "Clear Composer cache"),
+            ("conda-pkgs", "Development (Conda)", Path.Combine(home, ".conda", "pkgs"),
+                RiskLevel.Moderate, "Extracted Conda packages · restored on demand",
+                "Clear Conda package cache"),
+            ("ccache", "Development (ccache)", Path.Combine(cacheHome, "ccache"),
+                RiskLevel.Safe, "Compiler cache · rebuilt on demand",
+                "Clear ccache"),
+            ("sccache", "Development (sccache)", Path.Combine(cacheHome, "sccache"),
+                RiskLevel.Safe, "Compiler cache · rebuilt on demand",
+                "Clear sccache"),
+            ("rustup-downloads", "Development (rustup)", Path.Combine(home, ".rustup", "downloads"),
+                RiskLevel.Safe, "Toolchain archives · restored on demand",
+                "Clear rustup downloads"),
+            ("go-mod-cache", "Development (Go modules)",
+                Path.Combine(home, "go", "pkg", "mod", "cache", "download"),
+                RiskLevel.Safe, "Module archives · restored on demand",
+                "Clear Go module downloads"),
+            ("playwright-browsers", "Development (Playwright)", Path.Combine(cacheHome, "ms-playwright"),
+                RiskLevel.Moderate, "Browser binaries · re-downloaded when needed",
+                "Clear Playwright browsers"),
+            ("puppeteer-browsers", "Development (Puppeteer)", Path.Combine(cacheHome, "puppeteer"),
+                RiskLevel.Moderate, "Browser binaries · re-downloaded when needed",
+                "Clear Puppeteer browsers"),
+            ("huggingface-cache", "Development (Hugging Face)", Path.Combine(cacheHome, "huggingface"),
+                RiskLevel.Moderate, "Downloaded models and datasets · re-downloaded on demand",
+                "Clear Hugging Face cache"),
+            ("firefox-cache", "Browser (Firefox)", Path.Combine(cacheHome, "mozilla", "firefox"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Firefox cache"),
+            ("chrome-cache", "Browser (Chrome)", Path.Combine(cacheHome, "google-chrome"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Chrome cache"),
+            ("chromium-cache", "Browser (Chromium)", Path.Combine(cacheHome, "chromium"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Chromium cache"),
+            ("brave-cache", "Browser (Brave)", Path.Combine(cacheHome, "BraveSoftware"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Brave cache"),
+            ("edge-cache", "Browser (Edge)", Path.Combine(cacheHome, "microsoft-edge"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Edge cache"),
+            ("vivaldi-cache", "Browser (Vivaldi)", Path.Combine(cacheHome, "vivaldi"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Vivaldi cache"),
+            ("opera-cache", "Browser (Opera)", Path.Combine(cacheHome, "opera"),
+                RiskLevel.Safe, "Web cache · rebuilt on demand · profiles are untouched",
+                "Clear Opera cache"),
+            ("vscode-cache", "Development (VS Code)", Path.Combine(cacheHome, "Code"),
+                RiskLevel.Safe, "Editor caches · rebuilt on demand · settings are untouched",
+                "Clear VS Code cache"),
+            ("jetbrains-cache", "Development (JetBrains)", Path.Combine(cacheHome, "JetBrains"),
+                RiskLevel.Safe, "IDE caches and indexes · rebuilt on demand",
+                "Clear JetBrains caches")
+        };
+
+        foreach (var cache in caches)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await AddDeleteCandidateAsync(
+                items, cache.Id, cache.Category, [cache.Path], cache.Risk, false,
+                cache.Details, cache.Description, canUseRoot, progress, cancellationToken);
+        }
     }
 
     private static string GetXdgDirectory(string variable, string fallback)
@@ -149,55 +260,48 @@ public static class CleanupScanner
         }
 
         string manager = profile.PackageManager;
-        string? path = manager switch
-        {
-            "pacman" => "/var/cache/pacman/pkg",
-            "apt" => "/var/cache/apt/archives",
-            "dnf" => "/var/cache/dnf",
-            "zypper" => "/var/cache/zypp/packages",
-            _ => null
-        };
+        var definition = PackageManagerCatalog.GetCacheDefinition(
+            manager, CommandLocator.Exists("paccache"));
 
-        if (path is null)
+        if (definition is null)
         {
+            progress.Report(
+                $"[INFO] {PackageManagerCatalog.GetDisplayName(manager)} has no package cache to clear.");
             return;
         }
 
-        string command;
-        string details;
-
-        switch (manager)
+        if (!canUseRoot)
         {
-            case "pacman" when CommandLocator.Exists("paccache"):
-                command = "paccache -r";
-                details = "Cached archives · keeps the 3 newest versions";
-                break;
-
-            case "pacman":
-                command = "pacman -Sc --noconfirm";
-                details = "Cached archives · removes uninstalled versions";
-                break;
-
-            case "apt":
-                command = "apt-get clean";
-                details = "Cached .deb archives";
-                break;
-
-            case "dnf":
-                command = "dnf -y clean packages";
-                details = "Cached RPM archives";
-                break;
-
-            default:
-                command = "zypper --non-interactive clean --all";
-                details = "Cached RPM archives";
-                break;
+            progress.Report(
+                $"[WARN] Skipping {definition.DisplayName} cache: administrator privileges are not available.");
+            return;
         }
 
-        await AddCommandCandidateAsync(
-            items, $"pkg-cache-{manager}", $"Package cache ({manager})", path,
-            RiskLevel.Moderate, true, details, command, path,
-            canUseRoot, progress, cancellationToken);
+        CleanupAction action = definition.CacheCommand is null
+            ? new DeleteContentsAction(
+                definition.CachePaths,
+                asRoot: true,
+                $"Clear the {definition.DisplayName} cache")
+            : new CommandAction(
+                definition.CacheCommand,
+                asRoot: true,
+                definition.CachePaths,
+                $"Run: {definition.CacheCommand}");
+
+        string target = string.Join(
+            " + ", definition.CachePaths.Select(DisplayPath));
+
+        await AddCandidateAsync(
+            items,
+            $"pkg-cache-{manager}",
+            $"Package cache ({definition.DisplayName})",
+            target,
+            RiskLevel.Moderate,
+            requiresRoot: true,
+            definition.Details,
+            action,
+            progress,
+            cancellationToken);
     }
 
     private static async Task AddJournalAsync(
@@ -295,27 +399,31 @@ public static class CleanupScanner
         }
     }
 
-    private static async Task AddDockerCandidatesAsync(
+    private static async Task AddContainerCandidatesAsync(
         List<ScanItem> items,
+        string engine,
         bool canUseRoot,
         IProgress<string> progress,
         CancellationToken cancellationToken)
     {
-        if (!CommandLocator.Exists("docker"))
+        if (!CommandLocator.Exists(engine))
         {
             return;
         }
 
-        progress.Report("[INFO] Checking unused Docker objects...");
-        var access = await DockerService.DetectAsync(canUseRoot, progress, cancellationToken);
+        string displayName = engine == "docker" ? "Docker" : "Podman";
+        progress.Report($"[INFO] Checking unused {displayName} objects...");
+
+        var access = await ContainerEngineService.DetectAsync(
+            engine, canUseRoot, progress, cancellationToken);
 
         if (!access.Available)
         {
-            progress.Report($"[WARN] Skipping Docker: {access.Message}");
+            progress.Report($"[WARN] Skipping {displayName}: {access.Message}");
             return;
         }
 
-        var containers = await DockerService.ListStoppedContainersAsync(
+        var containers = await ContainerEngineService.ListStoppedContainersAsync(
             access, progress, cancellationToken);
 
         foreach (var container in containers)
@@ -324,20 +432,23 @@ public static class CleanupScanner
 
             string directory = Path.Combine(
                 access.RootDirectory, "containers", container.Id);
-            string command = $"docker rm {ShellHelper.Quote(container.Id)}";
+            string command = $"{engine} rm {ShellHelper.Quote(container.Id)}";
+            var preview = Directory.Exists(directory)
+                ? new[] { directory }
+                : new[] { access.RootDirectory };
 
             var action = new CommandAction(
                 command,
                 access.AsRoot,
-                [directory],
+                [access.RootDirectory],
                 $"Remove stopped container {container.Name}",
-                previewPaths: [directory]);
+                previewPaths: preview);
 
             await AddCandidateAsync(
                 items,
-                $"docker-container-{container.Id}",
-                "Docker (container)",
-                $"{container.Name} ({ShortDockerId(container.Id)})",
+                $"{engine}-container-{container.Id}",
+                $"{displayName} (container)",
+                $"{container.Name} ({ShortContainerId(container.Id)})",
                 RiskLevel.Moderate,
                 requiresRoot: access.AsRoot,
                 $"{container.Status} · {container.Image}",
@@ -346,7 +457,7 @@ public static class CleanupScanner
                 cancellationToken);
         }
 
-        var images = await DockerService.ListDanglingImagesAsync(
+        var images = await ContainerEngineService.ListDanglingImagesAsync(
             access, progress, cancellationToken);
 
         foreach (var image in images)
@@ -359,19 +470,19 @@ public static class CleanupScanner
                 continue;
             }
 
-            string shortId = ShortDockerId(image.Id);
-            string command = $"docker rmi {ShellHelper.Quote(image.Id)}";
+            string shortId = ShortContainerId(image.Id);
+            string command = $"{engine} rmi {ShellHelper.Quote(image.Id)}";
 
             var action = new CommandAction(
                 command,
                 access.AsRoot,
                 [access.RootDirectory],
-                $"Remove dangling Docker image {shortId}");
+                $"Remove dangling {displayName} image {shortId}");
 
             await AddCandidateAsync(
                 items,
-                $"docker-image-{shortId}",
-                "Docker (dangling image)",
+                $"{engine}-image-{shortId}",
+                $"{displayName} (dangling image)",
                 shortId,
                 RiskLevel.Safe,
                 requiresRoot: access.AsRoot,
@@ -382,21 +493,21 @@ public static class CleanupScanner
                 estimatedBytes: estimated);
         }
 
-        var buildCache = await DockerService.GetBuildCacheAsync(
+        var buildCache = await ContainerEngineService.GetBuildCacheAsync(
             access, progress, cancellationToken);
 
         if (buildCache is { ReclaimableBytes: > 0 })
         {
             var action = new CommandAction(
-                "docker builder prune -f",
+                $"{engine} builder prune -f",
                 access.AsRoot,
                 [access.RootDirectory],
-                "Remove unused Docker build cache");
+                $"Remove unused {displayName} build cache");
 
             await AddCandidateAsync(
                 items,
-                "docker-build-cache",
-                "Docker (build cache)",
+                $"{engine}-build-cache",
+                $"{displayName} (build cache)",
                 "unused build cache",
                 RiskLevel.Safe,
                 requiresRoot: access.AsRoot,
@@ -407,7 +518,7 @@ public static class CleanupScanner
                 estimatedBytes: buildCache.ReclaimableBytes);
         }
 
-        var volumes = await DockerService.ListAnonymousUnusedVolumesAsync(
+        var volumes = await ContainerEngineService.ListAnonymousUnusedVolumesAsync(
             access, progress, cancellationToken);
 
         foreach (var volume in volumes)
@@ -415,20 +526,20 @@ public static class CleanupScanner
             cancellationToken.ThrowIfCancellationRequested();
 
             string directory = Path.GetDirectoryName(volume.Mountpoint) ?? volume.Mountpoint;
-            string shortId = ShortDockerId(volume.Name);
-            string command = $"docker volume rm {ShellHelper.Quote(volume.Name)}";
+            string shortId = ShortContainerId(volume.Name);
+            string command = $"{engine} volume rm {ShellHelper.Quote(volume.Name)}";
 
             var action = new CommandAction(
                 command,
                 access.AsRoot,
                 [directory],
-                $"Remove anonymous Docker volume {shortId}",
+                $"Remove anonymous {displayName} volume {shortId}",
                 previewPaths: [directory]);
 
             await AddCandidateAsync(
                 items,
-                $"docker-volume-{shortId}",
-                "Docker (volume)",
+                $"{engine}-volume-{shortId}",
+                $"{displayName} (volume)",
                 $"anonymous volume {shortId}",
                 RiskLevel.Advanced,
                 requiresRoot: access.AsRoot,
@@ -439,7 +550,48 @@ public static class CleanupScanner
         }
     }
 
-    private static string ShortDockerId(string id)
+    private static async Task AddFlatpakCandidatesAsync(
+        List<ScanItem> items,
+        bool canUseRoot,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (!CommandLocator.Exists("flatpak"))
+        {
+            return;
+        }
+
+        progress.Report("[INFO] Checking unused Flatpak runtimes...");
+        var installations = await FlatpakService.ListUnusedRuntimesAsync(
+            canUseRoot, progress, cancellationToken);
+
+        foreach (var installation in installations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var action = new CommandAction(
+                installation.UninstallCommand,
+                installation.AsRoot,
+                [installation.RootDirectory],
+                $"Remove unused Flatpak runtimes ({installation.DisplayName})");
+
+            await AddCandidateAsync(
+                items,
+                $"flatpak-unused-{installation.Installation}",
+                "Flatpak (unused runtimes)",
+                $"{installation.DisplayName} installation",
+                RiskLevel.Safe,
+                requiresRoot: installation.AsRoot,
+                $"{installation.Runtimes.Count} unused runtime(s) · " +
+                "re-downloaded if an app needs them",
+                action,
+                progress,
+                cancellationToken,
+                estimatedBytes: installation.EstimatedBytes);
+        }
+    }
+
+    private static string ShortContainerId(string id)
     {
         const string prefix = "sha256:";
         string value = id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
