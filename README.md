@@ -1,6 +1,7 @@
 # CLEAN‑Util
 
 [![CI](https://github.com/mijocecr/clean-util/actions/workflows/ci.yml/badge.svg)](https://github.com/mijocecr/clean-util/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mijocecr/clean-util?label=release)](https://github.com/mijocecr/clean-util/releases/latest)
 [![License](https://img.shields.io/github/license/mijocecr/clean-util)](LICENSE.txt)
 
 CLEAN‑Util is a graphical and command-line cleanup tool for Linux. It scans the
@@ -58,6 +59,38 @@ The cleanup executor runs exactly the actions captured by the scan, measures
 each target before and after, and reports the space that was actually freed.
 Snapshots and large files remain separate tabs so the cleanup tab never acts on
 rows the user cannot see.
+
+---
+
+## Install on Arch Linux
+
+The AUR package installs the self-contained binary, the desktop launcher and
+the icon:
+
+```bash
+yay -S clean-util-bin
+```
+
+With `paru`:
+
+```bash
+paru -S clean-util-bin
+```
+
+Manual AUR clone:
+
+```bash
+git clone https://aur.archlinux.org/clean-util-bin.git
+cd clean-util-bin
+makepkg -si
+```
+
+CLEAN‑Util needs `sudo` for system caches. Optional tools enable their cleanup
+modules when installed: `pacman-contrib` (`paccache`), `flatpak`, `snapd`,
+`docker`, `podman`, `snapper` and `btrfs-progs`.
+
+Pre-built archives and AppImages are available on the
+[releases page](https://github.com/mijocecr/clean-util/releases).
 
 ### Distribution coverage
 
@@ -151,6 +184,31 @@ plan and prompts go to stderr. Exit codes are `0` success, `1` runtime failure,
 
 The legacy aliases remain available: `--scan` equals `scan`, `--dry-run` equals
 `scan --dry-run` and `--clean-safe` equals `clean`.
+
+---
+
+## Building a release
+
+The release artifacts are generated with a single script:
+
+```bash
+scripts/build-release.sh
+```
+
+It writes `dist/<version>/` with the self-contained single-file binary, the
+`CLEAN-Util.tar.gz` tarball used by the AUR package, `SHA256SUMS` and, when
+`APPIMAGETOOL` is set, the AppImage:
+
+```bash
+APPIMAGETOOL=/path/to/appimagetool-x86_64.AppImage \
+APPIMAGETOOL_FLAGS=--appimage-extract-and-run \
+scripts/build-release.sh
+```
+
+The tarball is reproducible and always contains `clean-util.desktop` and
+`clean-util.png` in its root, which the AUR `package()` installs. Then create
+the Git tag `clean-util_v<version>` and upload the files from `dist/<version>/`
+to a GitHub release with the same tag.
 
 ---
 

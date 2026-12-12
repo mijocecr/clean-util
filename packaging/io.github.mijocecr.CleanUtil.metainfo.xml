@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mijocecr.CleanUtil</id>
+
+  <name>CLEAN Util</name>
+  <summary>A transparent system cleaner for Linux</summary>
+
+  <developer id="io.github.mijocecr">
+    <name>Miguel Cerrato</name>
+  </developer>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>
+      CLEAN Util is a graphical and command-line cleanup tool for Linux. It
+      scans package caches, the systemd journal, coredumps, user caches,
+      browser data, developer caches, Snap, Flatpak, Docker, Podman and Btrfs
+      snapshots, then shows exactly what would be removed before anything is
+      deleted. Risk levels, a dry-run mode, an audit console and explicit
+      confirmation keep every action transparent.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.mijocecr.CleanUtil.desktop</launchable>
+
+  <url type="homepage">https://github.com/mijocecr/clean-util</url>
+  <url type="bugtracker">https://github.com/mijocecr/clean-util/issues</url>
+
+  <provides>
+    <binary>CLEAN-Util</binary>
+  </provides>
+
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-12"/>
+  </releases>
+
+  <content_rating type="oars-1.1"/>
+</component>
