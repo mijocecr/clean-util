@@ -24,9 +24,11 @@ public sealed record FlatpakUnusedRuntimes(
 
 /// <summary>
 /// Read-only Flatpak discovery. It lists base runtimes that no installed
-/// application uses. Locale and debug extensions are intentionally left to
-/// <c>flatpak uninstall --unused</c>, which removes them together with their
-/// unused parent runtime, so the scan never has to model extension graphs.
+/// application uses and that are not pinned. Extensions (locale, GL, codecs
+/// and so on) are discovered through <c>flatpak info --show-extensions</c> so
+/// they are never reported as unused base runtimes. Extensions of an unused
+/// runtime are removed together with it by <c>flatpak uninstall --unused</c>
+/// but are not counted in the estimate, which therefore remains a lower bound.
 /// </summary>
 public static class FlatpakService
 {
@@ -98,8 +100,22 @@ public static class FlatpakService
             return;
         }
 
+        var pins = await RunAsync(
+            $"LC_ALL=C flatpak pin --{installation}",
+            cancellationToken);
+
+        // `flatpak uninstall --unused` never removes pinned runtimes, so they
+        // must not be offered even when no application uses them.
+        var pinned = pins.ExitCode == 0
+            ? ParsePinPatterns(pins.Stdout).ToList()
+            : [];
+
+        var runtimeLines = SplitLines(runtimes.Stdout).ToList();
         var used = SplitLines(apps.Stdout).ToList();
-        var unused = SelectUnusedRuntimes(SplitLines(runtimes.Stdout), used, out long bytes);
+        await AddExtensionReferencesAsync(
+            used, runtimeLines, installation, cancellationToken);
+
+        var unused = SelectUnusedRuntimes(runtimeLines, used, pinned, out long bytes);
 
         if (unused.Count == 0 || bytes <= 0)
         {
@@ -119,12 +135,165 @@ public static class FlatpakService
     }
 
     /// <summary>
-    /// Keeps runtime lines whose ref is not used by any application. Accepted
-    /// lines look like "org.gnome.Platform/x86_64/46\t1.2 GB".
+    /// Adds the extensions of every installed ref to the used set. Flatpak
+    /// extensions are runtime refs too (locale, GL, codecs, openh264...), but
+    /// no application references them directly, so without this step they
+    /// would be mistaken for unused base runtimes.
+    /// </summary>
+    private static async Task AddExtensionReferencesAsync(
+        List<string> used,
+        IEnumerable<string> runtimeLines,
+        string installation,
+        CancellationToken cancellationToken)
+    {
+        var references = runtimeLines
+            .Select(GetReference)
+            .Concat(used)
+            .Where(IsSafeFlatpakReference)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        foreach (string reference in references)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var info = await RunAsync(
+                $"LC_ALL=C flatpak info --{installation} --show-extensions " +
+                ShellHelper.Quote(reference),
+                cancellationToken);
+
+            if (info.ExitCode != 0)
+            {
+                continue;
+            }
+
+            used.AddRange(ParseExtensionReferences(info.Stdout));
+        }
+    }
+
+    /// <summary>
+    /// Reads "Extension: runtime/org.gnome.Platform.Locale/x86_64/51" lines
+    /// printed by <c>flatpak info --show-extensions</c>.
+    /// </summary>
+    internal static IEnumerable<string> ParseExtensionReferences(string output)
+    {
+        const string prefix = "Extension: runtime/";
+
+        foreach (string line in SplitLines(output))
+        {
+            string text = line.Trim();
+            if (!text.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string reference = text[prefix.Length..].Trim();
+            if (IsSafeFlatpakReference(reference))
+            {
+                yield return reference;
+            }
+        }
+    }
+
+    internal static string GetReference(string runtimeLine)
+    {
+        string text = runtimeLine.Trim();
+        int separator = text.IndexOf('\t');
+        return (separator >= 0 ? text[..separator] : text).Trim();
+    }
+
+    /// <summary>
+    /// Reads pinned runtime patterns printed by <c>flatpak pin</c>, for example
+    /// "  runtime/org.freedesktop.Platform/x86_64/24.08".
+    /// </summary>
+    internal static IEnumerable<string> ParsePinPatterns(string output)
+    {
+        const string prefix = "runtime/";
+
+        foreach (string line in SplitLines(output))
+        {
+            string text = line.Trim();
+            if (!text.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string pattern = text[prefix.Length..].Trim();
+            if (IsSafePinPattern(pattern))
+            {
+                yield return pattern;
+            }
+        }
+    }
+
+    internal static bool IsPinned(string reference, IEnumerable<string> pinnedPatterns)
+    {
+        foreach (string pattern in pinnedPatterns)
+        {
+            if (pattern.IndexOf('*') < 0)
+            {
+                if (string.Equals(reference, pattern, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            else if (WildcardMatches(pattern, reference))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool WildcardMatches(string pattern, string value)
+    {
+        int patternIndex = 0;
+        int valueIndex = 0;
+        int starIndex = -1;
+        int starValueIndex = 0;
+
+        while (valueIndex < value.Length)
+        {
+            if (patternIndex < pattern.Length &&
+                pattern[patternIndex] == value[valueIndex])
+            {
+                patternIndex++;
+                valueIndex++;
+            }
+            else if (patternIndex < pattern.Length && pattern[patternIndex] == '*')
+            {
+                starIndex = patternIndex++;
+                starValueIndex = valueIndex;
+            }
+            else if (starIndex >= 0)
+            {
+                patternIndex = starIndex + 1;
+                valueIndex = ++starValueIndex;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        while (patternIndex < pattern.Length && pattern[patternIndex] == '*')
+        {
+            patternIndex++;
+        }
+
+        return patternIndex == pattern.Length;
+    }
+
+    /// <summary>
+    /// Keeps runtime lines whose ref is not used by any application and is not
+    /// pinned. Accepted lines look like
+    /// "org.gnome.Platform/x86_64/46\t1.2 GB".
     /// </summary>
     internal static List<string> SelectUnusedRuntimes(
         IEnumerable<string> runtimeLines,
         IEnumerable<string> usedRuntimes,
+        IEnumerable<string> pinnedPatterns,
         out long bytes)
     {
         bytes = 0;
@@ -147,7 +316,9 @@ public static class FlatpakService
             string reference = separator >= 0 ? text[..separator].Trim() : text;
             string sizeText = separator >= 0 ? text[(separator + 1)..].Trim() : string.Empty;
 
-            if (!IsSafeFlatpakReference(reference) || IsRuntimeUsed(reference, used))
+            if (!IsSafeFlatpakReference(reference) ||
+                IsRuntimeUsed(reference, used) ||
+                IsPinned(reference, pinnedPatterns))
             {
                 continue;
             }
@@ -158,6 +329,12 @@ public static class FlatpakService
 
         return unused;
     }
+
+    internal static List<string> SelectUnusedRuntimes(
+        IEnumerable<string> runtimeLines,
+        IEnumerable<string> usedRuntimes,
+        out long bytes) =>
+        SelectUnusedRuntimes(runtimeLines, usedRuntimes, [], out bytes);
 
     internal static bool IsRuntimeUsed(string reference, IEnumerable<string> usedRuntimes)
     {
@@ -195,6 +372,23 @@ public static class FlatpakService
                reference.All(character =>
                    char.IsAsciiLetterOrDigit(character) ||
                    character is '.' or '_' or '-' or '/');
+    }
+
+    internal static bool IsSafePinPattern(string pattern)
+    {
+        if (pattern.Length is < 5 or > 255 ||
+            !pattern.Contains('/', StringComparison.Ordinal) ||
+            pattern.Contains("..", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string[] parts = pattern.Split('/');
+        return parts.Length >= 3 &&
+               parts.All(part => part.Length > 0) &&
+               pattern.All(character =>
+                   char.IsAsciiLetterOrDigit(character) ||
+                   character is '.' or '_' or '-' or '/' or '*');
     }
 
     private static Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(

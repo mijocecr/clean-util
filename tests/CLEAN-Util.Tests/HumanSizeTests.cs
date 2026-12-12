@@ -15,6 +15,8 @@ public class HumanSizeTests
     [InlineData("1.113GB (79%)", 1113000000)]
     [InlineData("4.683GB (100%)", 4683000000)]
     [InlineData("374MB (virtual 1.3GB)", 374000000)]
+    [InlineData("691.3?MB", 691300000)]
+    [InlineData("1.1?GB", 1100000000)]
     [InlineData("4 TiB", 4398046511104)]
     public void ParsesSizesPrintedBySystemTools(string text, long expected)
     {

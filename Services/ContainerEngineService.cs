@@ -21,7 +21,8 @@ public sealed record ContainerInfo(
     string Id,
     string Name,
     string Status,
-    string Image);
+    string Image,
+    string? UpperDirectory = null);
 
 public sealed record ContainerImage(string Id, string SizeText);
 
@@ -159,13 +160,67 @@ public static class ContainerEngineService
         foreach (string line in SplitLines(result.Stdout))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (TryParseContainerLine(line, out var container))
+            if (!TryParseContainerLine(line, out var container))
             {
-                containers.Add(container);
+                continue;
             }
+
+            string? upperDirectory = await GetUpperDirectoryAsync(
+                access, container.Id, cancellationToken);
+
+            containers.Add(container with { UpperDirectory = upperDirectory });
         }
 
         return containers;
+    }
+
+    /// <summary>
+    /// Returns the writable layer of a container when the storage driver
+    /// exposes it. It lets the scan and the executor measure the container
+    /// itself instead of the whole engine storage.
+    /// </summary>
+    private static async Task<string?> GetUpperDirectoryAsync(
+        ContainerAccess access,
+        string id,
+        CancellationToken cancellationToken)
+    {
+        string command =
+            $"LC_ALL=C {access.Engine} inspect --format " +
+            $"'{{{{.GraphDriver.Data.UpperDir}}}}' {ShellHelper.Quote(id)}";
+
+        var result = await RunAsync(
+            command, access.AsRoot, 15_000, cancellationToken);
+
+        if (result.ExitCode != 0)
+        {
+            return null;
+        }
+
+        string path = result.Stdout.Trim();
+        if (!Path.IsPathRooted(path))
+        {
+            return null;
+        }
+
+        string root = Path.GetFullPath(access.RootDirectory);
+        string fullPath = Path.GetFullPath(path);
+
+        bool underRoot = fullPath.Equals(root, StringComparison.Ordinal) ||
+                         fullPath.StartsWith(
+                             root + Path.DirectorySeparatorChar,
+                             StringComparison.Ordinal);
+
+        return underRoot && Directory.Exists(fullPath) ? fullPath : null;
+    }
+
+    /// <summary>Container metadata directory, which differs per engine.</summary>
+    public static string GetContainerDirectory(ContainerAccess access, string id)
+    {
+        string subdirectory = access.Engine == "podman"
+            ? "overlay-containers"
+            : "containers";
+
+        return Path.Combine(access.RootDirectory, subdirectory, id);
     }
 
     public static async Task<List<ContainerImage>> ListDanglingImagesAsync(

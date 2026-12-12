@@ -35,8 +35,8 @@ Early development (`v0.1.0`). The project currently includes:
   unused build cache and anonymous unused volumes. Running containers, tagged
   images and named volumes are never offered.
 - Flatpak cleanup that only runs `flatpak uninstall --unused`, so it removes
-  runtimes no installed application uses and lets Flatpak handle locale and
-  debug extensions itself.
+  base runtimes no installed application uses and lets Flatpak handle locale,
+  GL and codec extensions itself. Pinned runtimes are never offered.
 - Btrfs snapshots tab with real Snapper and native `.snapshots` discovery,
   per-snapshot selection, exclusive-size estimates and selective deletion.
   When Btrfs quotas (qgroups) are disabled, the list still loads instantly and
@@ -76,6 +76,11 @@ rows the user cannot see.
 Container cleanup, Flatpak, Snap, systemd and developer caches are
 distribution-independent and appear whenever the corresponding tool and data
 exist.
+
+Scans were verified on CachyOS (pacman), Fedora 45 (dnf5, Podman) and Debian 13
+(apt, Flatpak, Podman). Real cleanup of disposable test objects was verified on
+Debian 13 for the apt cache, unused Flatpak runtimes and Podman containers,
+images and volumes; host caches were never used as test data.
 
 ---
 
@@ -142,8 +147,9 @@ runs after typing `yes`. When stdin is redirected it additionally requires
   Rootful engines are only cleaned through sudo so the freed space stays
   measurable; rootless engines remain usable.
 - Flatpak cleanup only offers `flatpak uninstall --unused`, which removes
-  runtimes no installed application uses. The scan reports a lower-bound size
-  from the unused runtimes, and the executor reports the actual freed bytes.
+  runtimes no installed application uses. Extensions and pinned runtimes are
+  excluded from the scan, so it reports a lower-bound size and the executor
+  reports the actual freed bytes.
 - Package-cache commands are fixed per manager and only touch the documented
   cache directories. The Gentoo source cache is cleared as a directory action;
   no package database or installed file is modified.

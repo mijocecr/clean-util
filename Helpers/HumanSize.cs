@@ -58,8 +58,11 @@ public static class HumanSize
             return false;
         }
 
+        // Some tools insert a placeholder such as '?' instead of a
+        // non-breaking space when running under LC_ALL=C, so skip anything
+        // that is not part of the unit instead of only whitespace.
         int unitStart = numberEnd;
-        while (unitStart < text.Length && char.IsWhiteSpace(text[unitStart]))
+        while (unitStart < text.Length && !char.IsLetter(text[unitStart]))
         {
             unitStart++;
         }

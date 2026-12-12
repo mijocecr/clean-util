@@ -430,19 +430,32 @@ public static class CleanupScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            string directory = Path.Combine(
-                access.RootDirectory, "containers", container.Id);
+            string metadataDirectory =
+                ContainerEngineService.GetContainerDirectory(access, container.Id);
             string command = $"{engine} rm {ShellHelper.Quote(container.Id)}";
-            var preview = Directory.Exists(directory)
-                ? new[] { directory }
-                : new[] { access.RootDirectory };
+
+            var paths = new List<string>();
+            if (Directory.Exists(metadataDirectory))
+            {
+                paths.Add(metadataDirectory);
+            }
+
+            if (container.UpperDirectory is { } upperDirectory)
+            {
+                paths.Add(upperDirectory);
+            }
+
+            if (paths.Count == 0)
+            {
+                paths.Add(access.RootDirectory);
+            }
 
             var action = new CommandAction(
                 command,
                 access.AsRoot,
-                [access.RootDirectory],
+                paths,
                 $"Remove stopped container {container.Name}",
-                previewPaths: preview);
+                previewPaths: paths);
 
             await AddCandidateAsync(
                 items,

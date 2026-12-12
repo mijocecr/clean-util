@@ -1,3 +1,4 @@
+using System.IO;
 using CLEAN_Util.Services;
 using Xunit;
 
@@ -129,6 +130,20 @@ public class ContainerEngineServiceTests
     public void DetectsAnonymousVolumeNames(string name, bool expected)
     {
         Assert.Equal(expected, ContainerEngineService.IsAnonymousVolume(name));
+    }
+
+    [Fact]
+    public void ResolvesEngineSpecificContainerDirectories()
+    {
+        var podman = new ContainerAccess("podman", true, false, "/data", "");
+        var docker = new ContainerAccess("docker", true, false, "/var/lib/docker", "");
+
+        Assert.Equal(
+            Path.Combine("/data", "overlay-containers", FullId),
+            ContainerEngineService.GetContainerDirectory(podman, FullId));
+        Assert.Equal(
+            Path.Combine("/var/lib/docker", "containers", FullId),
+            ContainerEngineService.GetContainerDirectory(docker, FullId));
     }
 
     [Fact]
