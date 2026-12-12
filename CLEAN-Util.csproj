@@ -5,6 +5,7 @@
         <Version>0.1.0</Version>
         <Nullable>enable</Nullable>
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>Assets/clean-util.ico</ApplicationIcon>
         <AssemblyName>CLEAN-Util</AssemblyName>
         <RootNamespace>CLEAN_Util</RootNamespace>
 
@@ -27,6 +28,10 @@
     <ItemGroup>
         <Compile Remove="tests/**/*.cs" />
         <InternalsVisibleTo Include="CLEAN-Util.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <AvaloniaResource Include="Assets/**" />
     </ItemGroup>
 
     <ItemGroup>

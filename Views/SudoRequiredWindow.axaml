@@ -4,6 +4,7 @@
         Width="560"
         SizeToContent="Height"
         Title="Administrator privileges required"
+        Icon="/Assets/clean-util.png"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}"

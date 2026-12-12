@@ -4,6 +4,7 @@
         x:Class="CLEAN_Util.Views.LoadingDialog"
         Width="380" Height="170"
         Title="Please wait"
+        Icon="/Assets/clean-util.png"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         Background="Transparent"

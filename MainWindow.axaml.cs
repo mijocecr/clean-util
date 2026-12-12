@@ -200,6 +200,7 @@ public partial class MainWindow : Window
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Title = title,
+            Icon = Icon,
             Background = GetBrush("AppSurfaceBrush"),
             Foreground = GetBrush("AppForegroundBrush")
         };
@@ -1063,6 +1064,7 @@ public partial class MainWindow : Window
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Title = title,
+            Icon = Icon,
             Background = GetBrush("AppSurfaceBrush"),
             Foreground = GetBrush("AppForegroundBrush")
         };
