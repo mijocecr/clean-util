@@ -48,7 +48,9 @@ Early development (`v0.1.0`). The project currently includes:
   10 GB thresholds (5 GB by default) and an `Open folder` action per row.
 - Read-only host detection (`/etc/os-release`, package manager, root
   filesystem and Btrfs mounts).
-- CLI with working `--scan`, `--dry-run` and `--clean-safe` commands.
+- CLI with `scan` and `clean` commands, ID/category/risk filters, human-size
+  thresholds, limits, JSON reports and stable exit codes. The legacy `--scan`,
+  `--dry-run` and `--clean-safe` aliases keep working.
 - Shared sudo flow: `SudoEnvironment`, `ShellHelper`, in-memory credentials and
   the startup password dialog (maximum 3 attempts, never written to disk).
 
@@ -109,14 +111,46 @@ dotnet run --project CLEAN-Util.csproj
 Run the CLI:
 
 ```bash
-dotnet run --project CLEAN-Util.csproj -- --help
-dotnet run --project CLEAN-Util.csproj -- --dry-run
-dotnet run --project CLEAN-Util.csproj -- --clean-safe
+dotnet run --project CLEAN-Util.csproj -- help
+dotnet run --project CLEAN-Util.csproj -- scan
+dotnet run --project CLEAN-Util.csproj -- scan --json
+dotnet run --project CLEAN-Util.csproj -- scan --risk safe --min-size 500MB
+dotnet run --project CLEAN-Util.csproj -- clean --dry-run
+dotnet run --project CLEAN-Util.csproj -- clean --yes
+dotnet run --project CLEAN-Util.csproj -- clean --id pip-cache --yes
 ```
 
-`--clean-safe` asks for the sudo password, prints every planned action and only
-runs after typing `yes`. When stdin is redirected it additionally requires
-`CLEAN_UTIL_CONFIRM=1`.
+`scan` is read-only and prints the stable ID, size, risk, target and details of
+every candidate. It asks for sudo when a terminal is available so system caches
+can be measured; use `--no-sudo` to scan user paths only. `--verbose` or
+`--dry-run` also prints the captured action, commands and paths.
+
+`clean` prints the exact plan first and only runs it after explicit
+confirmation. It selects safe items by default; moderate and advanced items
+require `--risk`. With stdin redirected, pass `--yes` or set
+`CLEAN_UTIL_CONFIRM=1`. `--dry-run` prints the plan without changing anything.
+
+Selection options for both commands:
+
+| Option | Meaning |
+| --- | --- |
+| `--risk safe,moderate,advanced,all` | Risk levels to include |
+| `--id LIST` | Exact ID, ID prefix or pattern such as `podman-*` |
+| `--category LIST` | Category substring, for example `browser` |
+| `--exclude LIST` | Exclude matching IDs or categories |
+| `--min-size SIZE` | Ignore items smaller than `500MB`, `2GiB`, ... |
+| `--limit N` | Keep the N largest items after filtering |
+| `--json` | Machine-readable report on stdout |
+| `--quiet` | Hide progress and informational messages |
+| `--no-color` | Disable ANSI colors |
+| `--no-sudo` | Never ask for sudo; use user paths only |
+
+In JSON mode only the report is written to stdout; progress, the destructive
+plan and prompts go to stderr. Exit codes are `0` success, `1` runtime failure,
+`2` invalid usage, `3` cancelled and `130` interrupted.
+
+The legacy aliases remain available: `--scan` equals `scan`, `--dry-run` equals
+`scan --dry-run` and `--clean-safe` equals `clean`.
 
 ---
 
