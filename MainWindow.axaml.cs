@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     private bool _snapshotsLoaded;
     private bool _snapshotsLoading;
     private readonly List<BtrfsSnapshot> _snapshots = [];
+    private bool _quotasEnabled;
+    private bool _suppressQuotaToggleEvent;
+    private List<string> _quotaMounts = [];
     private bool _largeFilesLoaded;
     private readonly List<LargeFile> _largeFiles = [];
     private long _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
@@ -499,6 +502,8 @@ public partial class MainWindow : Window
         if (!await EnsureSudoAsync())
         {
             SnapshotSummaryText.Text = "Administrator privileges are required to read Btrfs snapshots.";
+            SnapshotQuotaHint.Text = "Administrator privileges are required to read the quota state.";
+            SnapshotQuotaToggle.IsEnabled = false;
             return;
         }
 
@@ -510,6 +515,7 @@ public partial class MainWindow : Window
         _snapshotsLoading = true;
         SetBusyState(true, "Mode: Loading snapshots...");
         SnapshotSummaryText.Text = "Loading snapshots...";
+        SnapshotQuotaHint.Text = "Checking Btrfs quota state...";
         AppendLog("[INFO] Reading real Btrfs snapshots...");
         using var loading = LoadingService.Show("Reading Btrfs snapshots...", this);
 
@@ -522,6 +528,8 @@ public partial class MainWindow : Window
 
             _snapshots.Clear();
             _snapshots.AddRange(found);
+
+            await RefreshQuotaStateAsync(token);
 
             RebuildSnapshotRows();
             UpdateSnapshotCounters();
@@ -536,6 +544,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _snapshotsLoaded = false;
+            SnapshotQuotaHint.Text = "Could not read the Btrfs quota state.";
             AppendLog($"[ERROR] Could not load snapshots: {ex.Message}");
             SnapshotSummaryText.Text = "Could not load snapshots.";
         }
@@ -543,6 +552,177 @@ public partial class MainWindow : Window
         {
             _snapshotsLoading = false;
             SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+        }
+    }
+
+    private async Task RefreshQuotaStateAsync(CancellationToken cancellationToken)
+    {
+        if (_snapshots.Count == 0)
+        {
+            _quotaMounts = [];
+            _quotasEnabled = false;
+            SyncQuotaToggle();
+            SnapshotQuotaToggle.IsEnabled = false;
+            return;
+        }
+
+        var btrfsMounts = await SnapshotService.GetBtrfsMountsAsync(cancellationToken);
+        _quotaMounts = SnapshotService
+            .ResolveQuotaMounts(_snapshots.Select(snapshot => snapshot.SubvolumePath), btrfsMounts)
+            .ToList();
+
+        if (_quotaMounts.Count == 0)
+        {
+            _quotasEnabled = false;
+            SyncQuotaToggle();
+            SnapshotQuotaHint.Text =
+                "Could not match the snapshots to a mounted Btrfs filesystem.";
+            SnapshotQuotaToggle.IsEnabled = false;
+            return;
+        }
+
+        bool? enabled = await SnapshotService.AreQuotasEnabledAsync(
+            _quotaMounts, cancellationToken);
+
+        if (enabled is null)
+        {
+            _quotasEnabled = false;
+            SyncQuotaToggle();
+            SnapshotQuotaHint.Text = "Could not read the Btrfs quota state.";
+            SnapshotQuotaToggle.IsEnabled = false;
+            return;
+        }
+
+        _quotasEnabled = enabled.Value;
+        SyncQuotaToggle();
+    }
+
+    private void SyncQuotaToggle()
+    {
+        _suppressQuotaToggleEvent = true;
+        SnapshotQuotaToggle.IsChecked = _quotasEnabled;
+        _suppressQuotaToggleEvent = false;
+        UpdateQuotaHint();
+    }
+
+    private void UpdateQuotaHint()
+    {
+        if (_snapshots.Count == 0)
+        {
+            SnapshotQuotaHint.Text = "No snapshots found; there is nothing to measure.";
+            return;
+        }
+
+        if (_quotaMounts.Count == 0)
+        {
+            SnapshotQuotaHint.Text =
+                "Could not match the snapshots to a mounted Btrfs filesystem.";
+            return;
+        }
+
+        string mounts = string.Join(", ", _quotaMounts);
+        SnapshotQuotaHint.Text = _quotasEnabled
+            ? $"Quotas are enabled on {mounts}. Sizes are exclusive estimates; shared data is not counted."
+            : $"Quotas are disabled on {mounts}. Enable them to calculate snapshot sizes. The first scan can take several minutes.";
+    }
+
+    private async void OnSnapshotQuotaToggle(object? sender, RoutedEventArgs e)
+    {
+        if (_suppressQuotaToggleEvent || SnapshotQuotaToggle.IsChecked is not { } enable)
+        {
+            return;
+        }
+
+        if (_isBusy || _quotaMounts.Count == 0 || enable == _quotasEnabled)
+        {
+            SyncQuotaToggle();
+            return;
+        }
+
+        if (!await EnsureSudoAsync())
+        {
+            SyncQuotaToggle();
+            return;
+        }
+
+        string mounts = string.Join(
+            Environment.NewLine, _quotaMounts.Select(mount => $"• {mount}"));
+
+        string message = enable
+            ? "Enable Btrfs quotas (qgroups) on:" + Environment.NewLine + mounts +
+              Environment.NewLine + Environment.NewLine +
+              "Why: clean-util needs qgroups to calculate the exclusive size of each snapshot." +
+              Environment.NewLine + Environment.NewLine +
+              "What to expect:" + Environment.NewLine +
+              "• The first rescan starts now and may take from seconds to several minutes." +
+              Environment.NewLine +
+              "• Quotas add metadata overhead and can slow snapshot creation and deletion." +
+              Environment.NewLine +
+              "• Btrfs upstream does not recommend keeping qgroups enabled while snapshots are created and deleted frequently." +
+              Environment.NewLine +
+              "• No files or snapshots are deleted or modified." +
+              Environment.NewLine + Environment.NewLine +
+              "You can turn this off again from the same switch."
+            : "Disable Btrfs quotas on:" + Environment.NewLine + mounts +
+              Environment.NewLine + Environment.NewLine +
+              "This discards the qgroup accounting data used for snapshot sizes. " +
+              "Snapshot sizes will show as unknown until quotas are enabled again. " +
+              "No snapshots or files are deleted.";
+
+        if (!await ShowConfirmationAsync(
+                enable ? "Enable Btrfs quotas" : "Disable Btrfs quotas",
+                message,
+                enable ? "Enable quotas" : "Disable quotas",
+                destructive: !enable))
+        {
+            SyncQuotaToggle();
+            return;
+        }
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        bool changed = false;
+        SetBusyState(
+            true,
+            enable ? "Mode: Enabling Btrfs quotas..." : "Mode: Disabling Btrfs quotas...");
+        using var loading = LoadingService.Show(
+            enable ? "Enabling Btrfs quotas..." : "Disabling Btrfs quotas...", this);
+
+        try
+        {
+            var progress = new Progress<string>(AppendLog);
+            var result = await SnapshotService.SetQuotasEnabledAsync(
+                _quotaMounts, enable, progress, token);
+
+            if (!result.Success)
+            {
+                AppendLog($"[ERROR] {result.Message}");
+                return;
+            }
+
+            changed = true;
+            _quotasEnabled = enable;
+            AppendLog($"[INFO] {result.Message}");
+        }
+        catch (OperationCanceledException)
+        {
+            AppendLog("[WARN] Quota change cancelled by the user.");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[ERROR] Could not change Btrfs quotas: {ex.Message}");
+        }
+        finally
+        {
+            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SyncQuotaToggle();
+        }
+
+        if (changed)
+        {
+            await LoadSnapshotsAsync();
         }
     }
 
@@ -863,7 +1043,11 @@ public partial class MainWindow : Window
               $"{selected.Count} selected ({selectedLabel})";
     }
 
-    private async Task<bool> ShowConfirmationAsync(string title, string message, string confirmText)
+    private async Task<bool> ShowConfirmationAsync(
+        string title,
+        string message,
+        string confirmText,
+        bool destructive = true)
     {
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -882,6 +1066,7 @@ public partial class MainWindow : Window
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
             Foreground = GetBrush("AppForegroundBrush")
         };
 
@@ -906,9 +1091,9 @@ public partial class MainWindow : Window
         {
             Content = confirmText,
             MinWidth = 120,
-            Background = GetBrush("AppDangerButtonBrush"),
+            Background = GetBrush(destructive ? "AppDangerButtonBrush" : "AppAccentBrush"),
             Foreground = GetBrush("AppAccentForegroundBrush"),
-            BorderBrush = GetBrush("AppDangerButtonHoverBrush"),
+            BorderBrush = GetBrush(destructive ? "AppDangerButtonHoverBrush" : "AppAccentHoverBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(16, 7),
@@ -1460,6 +1645,7 @@ public partial class MainWindow : Window
             SnapshotRefreshButton.IsEnabled = !busy;
             SnapshotSelectAllButton.IsEnabled = !busy;
             SnapshotUnselectAllButton.IsEnabled = !busy;
+            SnapshotQuotaToggle.IsEnabled = !busy && _sudoReady && _quotaMounts.Count > 0;
             LargeFileRefreshButton.IsEnabled = !busy;
             LargeFile1GBtn.IsEnabled = !busy;
             LargeFile5GBtn.IsEnabled = !busy;

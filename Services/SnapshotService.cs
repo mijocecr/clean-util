@@ -14,6 +14,9 @@ namespace CLEAN_Util.Services;
 /// <summary>Result of deleting one snapshot.</summary>
 public sealed record SnapshotDeleteResult(bool Success, string Message);
 
+/// <summary>Result of enabling or disabling Btrfs quotas.</summary>
+public sealed record QuotaChangeResult(bool Success, string Message);
+
 /// <summary>
 /// Lists and deletes real Btrfs snapshots. Snapper snapshots are managed with
 /// `snapper delete`; native snapshots under .snapshots use
@@ -41,6 +44,195 @@ public static class SnapshotService
 
         progress.Report("[INFO] No Snapper snapshots found; looking for native Btrfs snapshots...");
         return await ListNativeAsync(progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists the mount points of every mounted Btrfs filesystem. Quota
+    /// commands are only ever built from this trusted list, never from raw
+    /// paths supplied by the caller.
+    /// </summary>
+    public static async Task<List<string>> GetBtrfsMountsAsync(
+        CancellationToken cancellationToken)
+    {
+        var result = await Task.Run(
+            () => ShellHelper.Ejecutar("findmnt -t btrfs -n -l -o TARGET", 15_000),
+            cancellationToken);
+
+        if (result.ExitCode != 0)
+        {
+            return [];
+        }
+
+        return result.Stdout
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(Path.IsPathRooted)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Maps snapshot subvolume paths to the Btrfs mount points that contain
+    /// them. The longest matching mount wins, so a snapshot on /home is not
+    /// attributed to / when both are separate Btrfs mounts.
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveQuotaMounts(
+        IEnumerable<string> paths,
+        IEnumerable<string> btrfsMounts)
+    {
+        var mounts = btrfsMounts
+            .Where(mount => !string.IsNullOrWhiteSpace(mount) && Path.IsPathRooted(mount))
+            .Select(NormalizeMountPath)
+            .Where(mount => mount.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var resolved = new List<string>();
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+            {
+                continue;
+            }
+
+            string full;
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                continue;
+            }
+
+            string? best = null;
+            foreach (string mount in mounts)
+            {
+                string prefix = mount == "/" ? "/" : mount + "/";
+                if (full == mount || full.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    if (best is null || mount.Length > best.Length)
+                    {
+                        best = mount;
+                    }
+                }
+            }
+
+            if (best is not null && !resolved.Contains(best))
+            {
+                resolved.Add(best);
+            }
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
+    /// Returns true when quotas are enabled on every supplied mount, false
+    /// when they are disabled on at least one, and null when the state cannot
+    /// be read.
+    /// </summary>
+    public static async Task<bool?> AreQuotasEnabledAsync(
+        IReadOnlyList<string> mountPoints,
+        CancellationToken cancellationToken)
+    {
+        if (mountPoints.Count == 0)
+        {
+            return null;
+        }
+
+        bool enabled = true;
+        foreach (string mount in mountPoints)
+        {
+            bool? state = await GetQuotaEnabledAsync(mount, cancellationToken);
+            if (state is null)
+            {
+                return null;
+            }
+
+            enabled &= state.Value;
+        }
+
+        return enabled;
+    }
+
+    /// <summary>
+    /// Enables or disables Btrfs quotas on the filesystem(s) that hold the
+    /// supplied mount points. Enabling waits for the initial rescan so the
+    /// snapshot list can show real sizes immediately.
+    /// </summary>
+    public static async Task<QuotaChangeResult> SetQuotasEnabledAsync(
+        IReadOnlyList<string> mountPoints,
+        bool enable,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var btrfsMounts = await GetBtrfsMountsAsync(cancellationToken);
+        var targets = ResolveQuotaMounts(mountPoints, btrfsMounts);
+        if (targets.Count == 0)
+        {
+            return new QuotaChangeResult(
+                false, "No Btrfs mount point matched the selected snapshots.");
+        }
+
+        bool changed = false;
+        foreach (string target in targets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            bool? current = await GetQuotaEnabledAsync(target, cancellationToken);
+            if (current is null)
+            {
+                return new QuotaChangeResult(
+                    false, $"Could not read the Btrfs quota state of {target}.");
+            }
+
+            // Two paths can belong to the same filesystem, so skip mounts that
+            // an earlier iteration already changed.
+            if (current.Value == enable)
+            {
+                progress.Report(
+                    $"[INFO] Quotas already {(enable ? "enabled" : "disabled")} on {target}.");
+                continue;
+            }
+
+            string command =
+                $"btrfs quota {(enable ? "enable" : "disable")} {ShellHelper.Quote(target)}";
+            progress.Report($"[QUOTA] {command}");
+            var result = await RunRootAsync(command, 120_000, cancellationToken);
+            LogOutput(result.Stdout, result.Stderr, progress);
+
+            if (result.ExitCode != 0)
+            {
+                return new QuotaChangeResult(false, FirstError(result.Stderr, result.Stdout));
+            }
+
+            changed = true;
+
+            if (enable)
+            {
+                // `quota enable` starts an initial rescan, but Snapper and
+                // `btrfs filesystem du` only report reliable sizes once it has
+                // finished. Waiting keeps the next snapshot list accurate.
+                string rescan = $"btrfs quota rescan -w {ShellHelper.Quote(target)}";
+                progress.Report($"[QUOTA] {rescan}");
+                var rescanResult = await RunRootAsync(rescan, 900_000, cancellationToken);
+                LogOutput(rescanResult.Stdout, rescanResult.Stderr, progress);
+
+                if (rescanResult.ExitCode != 0)
+                {
+                    progress.Report(
+                        "[WARN] Quotas are enabled, but the initial rescan did not " +
+                        "finish. Sizes may stay unavailable until it completes.");
+                }
+            }
+        }
+
+        return changed
+            ? new QuotaChangeResult(
+                true, enable ? "Btrfs quotas enabled." : "Btrfs quotas disabled.")
+            : new QuotaChangeResult(
+                true,
+                enable ? "Btrfs quotas were already enabled." : "Btrfs quotas were already disabled.");
     }
 
     public static async Task<SnapshotDeleteResult> DeleteAsync(
@@ -347,7 +539,7 @@ public static class SnapshotService
         CancellationToken cancellationToken)
     {
         var snapshots = new List<BtrfsSnapshot>();
-        var mounts = ShellHelper.Ejecutar("findmnt -t btrfs -n -o TARGET", 15_000);
+        var mounts = ShellHelper.Ejecutar("findmnt -t btrfs -n -l -o TARGET", 15_000);
 
         if (mounts.ExitCode != 0)
         {
@@ -486,14 +678,32 @@ public static class SnapshotService
 
     private static async Task<bool> HasQuotasEnabledAsync(
         string subvolume,
+        CancellationToken cancellationToken) =>
+        await GetQuotaEnabledAsync(subvolume, cancellationToken) == true;
+
+    private static async Task<bool?> GetQuotaEnabledAsync(
+        string mountPoint,
         CancellationToken cancellationToken)
     {
         var result = await RunRootAsync(
-            $"btrfs quota status {ShellHelper.Quote(subvolume)}",
+            $"btrfs quota status {ShellHelper.Quote(mountPoint)}",
             15_000,
             cancellationToken);
 
-        return result.ExitCode == 0 && IsQuotaEnabled(result.Stdout);
+        return result.ExitCode == 0 ? IsQuotaEnabled(result.Stdout) : null;
+    }
+
+    private static string NormalizeMountPath(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            return full.Length > 1 ? full.TrimEnd('/') : full;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Empty;
+        }
     }
 
     /// <summary>

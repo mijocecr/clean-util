@@ -298,6 +298,31 @@
                          Text="Only the snapshots you check will be removed. Deletion is permanent, so review the list first. Sizes are exclusive estimates: shared data is not counted."/>
             </Border>
 
+            <!-- Optional quota toggle: sizes need Btrfs qgroups, which the
+                 user must enable explicitly after reading the warning. -->
+            <Border DockPanel.Dock="Top" Padding="10,7" Margin="0,0,0,8"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                    CornerRadius="6">
+              <DockPanel>
+                <ToggleSwitch x:Name="SnapshotQuotaToggle"
+                              DockPanel.Dock="Left"
+                              OnContent="On" OffContent="Off"
+                              IsCheckedChanged="OnSnapshotQuotaToggle"
+                              IsEnabled="False"
+                              VerticalAlignment="Center"/>
+                <StackPanel Margin="12,0,0,0" Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="Snapshot sizes (Btrfs quotas)"
+                             FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                  <TextBlock x:Name="SnapshotQuotaHint"
+                             Text="Load snapshots to check the quota state."
+                             FontSize="11.5" TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
             <!-- Snapshot table header -->
             <Border DockPanel.Dock="Top" Background="{DynamicResource AppColumnHeaderBrush}"
                     CornerRadius="5" Padding="10,8" Margin="0,0,0,4">

@@ -58,6 +58,44 @@ public class SnapshotServiceTests
     }
 
     [Fact]
+    public void ResolvesRootSnapshotToRootMount()
+    {
+        var resolved = SnapshotService.ResolveQuotaMounts(
+            ["/"], ["/", "/home"]);
+
+        Assert.Equal(["/"], resolved);
+    }
+
+    [Fact]
+    public void ResolvesHomeSnapshotToLongestMount()
+    {
+        var resolved = SnapshotService.ResolveQuotaMounts(
+            ["/home/miguel/.snapshots/12/snapshot"], ["/", "/home"]);
+
+        Assert.Equal(["/home"], resolved);
+    }
+
+    [Fact]
+    public void ResolvesOnlyRealBtrfsMountsAndDeduplicates()
+    {
+        var resolved = SnapshotService.ResolveQuotaMounts(
+            ["/", "/home/user", "/mnt/not-btrfs"], ["/", "/home", "/home/"]);
+
+        Assert.Equal(["/", "/home"], resolved);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path")]
+    [InlineData("../escape")]
+    public void IgnoresUnsafeOrRelativePaths(string path)
+    {
+        var resolved = SnapshotService.ResolveQuotaMounts([path], ["/"]);
+
+        Assert.Empty(resolved);
+    }
+
+    [Fact]
     public void ParsesBtrfsSubvolumeShowMetadata()
     {
         const string output = """

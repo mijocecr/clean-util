@@ -158,7 +158,7 @@ public static class LargeFileScanner
         {
             var mounts = await ProcessRunner.RunAsync(
                 "findmnt",
-                ["-t", "btrfs", "-n", "-o", "TARGET"],
+                ["-t", "btrfs", "-n", "-l", "-o", "TARGET"],
                 TimeSpan.FromSeconds(15),
                 cancellationToken);
 

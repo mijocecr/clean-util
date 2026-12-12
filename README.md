@@ -29,6 +29,9 @@ Early development (`v0.1.0`). The project currently includes:
   per-snapshot selection, exclusive-size estimates and selective deletion.
   When Btrfs quotas (qgroups) are disabled, the list still loads instantly and
   sizes are shown as `unknown` instead of a misleading `0 B`.
+- Optional in-tab quota toggle that enables or disables Btrfs qgroups after a
+  warning about the initial rescan, metadata overhead and the upstream caution
+  around snapshots. It waits for the rescan so sizes appear immediately.
 - Read-only large-files view backed by a real `find` scan, with 1 GB / 5 GB /
   10 GB thresholds (5 GB by default) and an `Open folder` action per row.
 - Read-only host detection (`/etc/os-release`, package manager, root
@@ -96,6 +99,10 @@ runs after typing `yes`. When stdin is redirected it additionally requires
 - Snapshot sizes are only measured when quotas are enabled. Otherwise the
   expensive per-snapshot `btrfs filesystem du` walk is skipped, so opening the
   tab stays fast and the UI clearly reports that sizes are unavailable.
+- The quota toggle only acts on mount points returned by `findmnt -t btrfs`,
+  never on arbitrary paths, and shows the exact `btrfs quota` command it will
+  run. Enabling is a non-destructive configuration change; disabling discards
+  only qgroup accounting data, never snapshots or files.
 - Snap items are restricted to revisions marked `disabled`; the active revision
   and enabled packages are never selected.
 - Docker items never include running containers, tagged images, named volumes
