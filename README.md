@@ -20,7 +20,8 @@ Early development (`v0.1.0`). The project currently includes:
 - Avalonia 11 desktop shell with a system profile dashboard.
 - Dashboard graph of the system disk (`/`) with used, free and total space, a
   percentage and a color threshold. It is only indicative, reads the filesystem
-  without root and refreshes at startup, after each scan and after cleanups.
+  without root, refreshes immediately at startup and every 10 seconds, and also
+  after each scan and cleanup. The refresh button forces a new reading.
 - Real cleanup scan and execution for package caches across the major modern
   distributions: Arch/Manjaro/CachyOS (`pacman`), Debian/Ubuntu/Mint/Pop!_OS/
   Kali (`apt`), Fedora/RHEL/Rocky/Alma (`dnf`, `dnf5`), openSUSE (`zypper`),

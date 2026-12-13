@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private string _largeFileThresholdLabel = "5 GB";
     private SystemProfile _profile = new();
     private DiskUsage _diskUsage = DiskUsage.Unavailable;
+    private readonly DispatcherTimer _diskUsageTimer;
     private bool _sudoReady;
 
     public MainWindow()
@@ -55,8 +56,18 @@ public partial class MainWindow : Window
         // still being created, before the generated control fields are ready.
         MainTabs.SelectionChanged += OnMainTabsSelectionChanged;
 
+        // Cheap statvfs poll: the dashboard graph stays current without the
+        // user having to press refresh. The first read happens in OnOpened.
+        _diskUsageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _diskUsageTimer.Tick += (_, _) => RefreshDiskUsage();
+
         // Never keep the admin password in memory longer than the session.
-        Closed += (_, _) => Credenciales.Clear();
+        // Stop the background refresh too so a closing window is not kept alive.
+        Closed += (_, _) =>
+        {
+            _diskUsageTimer.Stop();
+            Credenciales.Clear();
+        };
 
         // The item and snapshot rows are built in code, so their brushes are
         // resolved when created. Rebuild them when the system switches between
@@ -73,6 +84,12 @@ public partial class MainWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+
+        // Read the disk before any async detection or the sudo dialog, so the
+        // graph is populated the moment the window appears.
+        RefreshDiskUsage();
+        _diskUsageTimer.Start();
+
         await InitializeAsync();
     }
 
@@ -89,7 +106,6 @@ public partial class MainWindow : Window
         }
 
         UpdateProfileUi();
-        RefreshDiskUsage();
 
         // Same startup flow as the rest of the *-util suite: ask for the sudo
         // password before any privileged action is allowed.
