@@ -20,4 +20,29 @@ public class SystemProfileTests
 
         Assert.False(profile.HasPackageManager);
     }
+
+    [Fact]
+    public void FilesystemDetailIncludesTheRootDevice()
+    {
+        var profile = new SystemProfile
+        {
+            RootFilesystem = "btrfs",
+            RootDevice = "/dev/nvme0n1p2",
+            FilesystemSummary = "btrfs"
+        };
+
+        Assert.Equal("btrfs (/dev/nvme0n1p2)", profile.FilesystemDetail);
+    }
+
+    [Fact]
+    public void FilesystemDetailFallsBackToTheTypeWithoutADevice()
+    {
+        var profile = new SystemProfile
+        {
+            RootFilesystem = "ext4",
+            FilesystemSummary = "ext4"
+        };
+
+        Assert.Equal("ext4", profile.FilesystemDetail);
+    }
 }

@@ -418,7 +418,7 @@ public static class CliApp
         output.Human($"CLEAN-Util {GetVersion()} · {command}");
         output.Human(
             $"System: {profile.PrettyName} · {PackageManagerLabel(profile)} · " +
-            $"{profile.FilesystemSummary}");
+            $"{profile.FilesystemDetail}");
     }
 
     private static void PrintFilters(CliOutput output, CliOptions options)

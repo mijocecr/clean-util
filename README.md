@@ -21,10 +21,12 @@ Early development (`v0.1.0`). The project currently includes:
 - The Scan action is highlighted with a tinted accent style and a soft pulsing
   halo, so the first step is obvious. The halo pauses while a scan runs and the
   button becomes Cancel.
-- Compact disk-usage bar inside the Filesystem card, with used percentage, free
-  space and color thresholds. It is only indicative, reads the filesystem
-  without root, and refreshes immediately at startup, every 10 seconds and after
-  each scan or cleanup.
+- Compact disk-usage bar inside the Filesystem card, with the root device
+  (`/dev/...`), filesystem type, subvolume when present, used/total space, free
+  space and color thresholds. Mount options and the full usage are available in
+  the tooltip. It is only indicative, reads the filesystem without root, and
+  refreshes immediately at startup, every 10 seconds and after each scan or
+  cleanup.
 - Real cleanup scan and execution for package caches across the major modern
   distributions: Arch/Manjaro/CachyOS (`pacman`), Debian/Ubuntu/Mint/Pop!_OS/
   Kali (`apt`), Fedora/RHEL/Rocky/Alma (`dnf`, `dnf5`), openSUSE (`zypper`),

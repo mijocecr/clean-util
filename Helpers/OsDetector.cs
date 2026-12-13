@@ -16,7 +16,8 @@ public static class OsDetector
     public static async Task<SystemProfile> GetProfileAsync()
     {
         var osRelease = ReadOsRelease();
-        var rootFilesystem = await DetectRootFilesystemAsync();
+        var rootMount = await DetectRootMountAsync();
+        var rootFilesystem = rootMount.IsAvailable ? rootMount.FileSystem : null;
 
         return new SystemProfile
         {
@@ -26,6 +27,9 @@ public static class OsDetector
             VersionId = osRelease.GetValueOrDefault("VERSION_ID", string.Empty),
             PackageManager = DetectPackageManager(),
             RootFilesystem = rootFilesystem,
+            RootDevice = rootMount.IsAvailable ? rootMount.Source : null,
+            RootSubvolume = rootMount.Subvolume,
+            RootMountOptions = rootMount.Options,
             FilesystemSummary = rootFilesystem ?? "--"
         };
     }
@@ -106,17 +110,23 @@ public static class OsDetector
         return false;
     }
 
-    private static async Task<string?> DetectRootFilesystemAsync()
+    private static async Task<RootMountInfo> DetectRootMountAsync()
     {
+        var mount = MountInfoProbe.Read();
+        if (mount.IsAvailable)
+        {
+            return mount;
+        }
+
         try
         {
-            var output = await RunAsync("findmnt", ["-n", "-o", "FSTYPE", "/"]);
-            var value = output.Trim();
-            return value.Length == 0 ? null : value;
+            var output = await RunAsync(
+                "findmnt", ["-n", "-r", "-o", "SOURCE,FSTYPE,OPTIONS", "/"]);
+            return MountInfoProbe.ParseFindmnt(output) ?? RootMountInfo.Unavailable;
         }
         catch (Exception)
         {
-            return null;
+            return RootMountInfo.Unavailable;
         }
     }
 

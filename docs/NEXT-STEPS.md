@@ -72,7 +72,7 @@ La salida JSON incluye el motivo.
 
 ### 2. Tests de integración de las acciones destructivas
 
-**Por qué:** los 259 tests actuales son principalmente unitarios. Cubren
+**Por qué:** los 268 tests actuales son principalmente unitarios. Cubren
 parsing, catálogos y cálculos, pero no garantizan que una acción real borre
 solo lo permitido, que los comandos exactos sean los esperados ni que los
 motores externos respeten las reglas de seguridad.

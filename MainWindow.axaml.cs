@@ -205,9 +205,18 @@ public partial class MainWindow : Window
             : "none";
 
         SystemSummaryText.Text =
-            $"System: {_profile.DistroName} | FS: {_profile.FilesystemSummary} | " +
+            $"System: {_profile.DistroName} | FS: {_profile.FilesystemDetail} | " +
             $"Packages: {managerLabel} | Privileges: {privilegeLabel}";
-        FilesystemStatusText.Text = _profile.FilesystemSummary;
+
+        string device = _profile.DeviceSummary;
+        FilesystemDeviceText.Text = string.IsNullOrWhiteSpace(device) || device == "--"
+            ? "Unknown filesystem"
+            : device;
+        DiskUsageSubvolumeText.Text = _profile.RootSubvolume is { Length: > 0 } subvolume
+            ? $"subvol {subvolume}"
+            : string.Empty;
+
+        UpdateDiskUsageUi();
     }
 
     private void RefreshDiskUsage()
@@ -219,7 +228,9 @@ public partial class MainWindow : Window
     private void UpdateDiskUsageUi()
     {
         if (DiskUsagePercentText is null || DiskUsageDetailText is null ||
-            DiskUsageUsedBar is null || DiskUsageBar is null)
+            DiskUsageUsedBar is null || DiskUsageBar is null ||
+            DiskUsageUsedText is null || DiskUsageSubvolumeText is null ||
+            FilesystemDeviceText is null)
         {
             // The theme can change while the window is still being built.
             return;
@@ -230,8 +241,10 @@ public partial class MainWindow : Window
             DiskUsagePercentText.Text = "Unavailable";
             DiskUsagePercentText.Foreground = GetBrush("AppMutedForegroundBrush");
             DiskUsageDetailText.Text = string.Empty;
+            DiskUsageUsedText.Text = string.Empty;
             ToolTip.SetTip(DiskUsageDetailText,
                 "Could not read the free space of the system disk.");
+            ToolTip.SetTip(FilesystemDeviceText, BuildFilesystemTooltip());
             DiskUsageUsedBar.Background = GetBrush("AppSurfaceAltBrush");
             SetDiskUsageBar(0);
             return;
@@ -250,13 +263,54 @@ public partial class MainWindow : Window
 
         DiskUsagePercentText.Text = $"{percent:0}% used";
         DiskUsagePercentText.Foreground = GetBrush(brushKey);
-        DiskUsageDetailText.Text = $"{FormatBytes(_diskUsage.FreeBytes)} free";
-        ToolTip.SetTip(DiskUsageDetailText,
-            $"{FormatBytes(_diskUsage.UsedBytes)} used of " +
-            $"{FormatBytes(_diskUsage.TotalBytes)} · " +
-            $"{FormatBytes(_diskUsage.FreeBytes)} free");
+        DiskUsageDetailText.Text = string.IsNullOrWhiteSpace(_profile.FilesystemSummary)
+            || _profile.FilesystemSummary == "--"
+                ? $"{FormatBytes(_diskUsage.FreeBytes)} free"
+                : $"{_profile.FilesystemSummary} · {FormatBytes(_diskUsage.FreeBytes)} free";
+        DiskUsageUsedText.Text =
+            $"{FormatBytes(_diskUsage.UsedBytes)} used of {FormatBytes(_diskUsage.TotalBytes)}";
+        ToolTip.SetTip(DiskUsageDetailText, BuildFilesystemTooltip());
+        ToolTip.SetTip(FilesystemDeviceText, BuildFilesystemTooltip());
         DiskUsageUsedBar.Background = GetBrush(brushKey);
         SetDiskUsageBar(percent);
+    }
+
+    private string BuildFilesystemTooltip()
+    {
+        var lines = new List<string>();
+
+        string device = _profile.DeviceSummary;
+        if (!string.IsNullOrWhiteSpace(device) && device != "--")
+        {
+            lines.Add($"Source: {device}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_profile.RootSubvolume))
+        {
+            lines.Add($"Subvolume: {_profile.RootSubvolume}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_profile.RootFilesystem))
+        {
+            lines.Add($"Type: {_profile.FilesystemSummary}");
+        }
+
+        lines.Add("Mount point: /");
+
+        if (!string.IsNullOrWhiteSpace(_profile.RootMountOptions))
+        {
+            lines.Add($"Options: {_profile.RootMountOptions}");
+        }
+
+        if (_diskUsage.IsAvailable)
+        {
+            lines.Add(
+                $"{FormatBytes(_diskUsage.UsedBytes)} used of " +
+                $"{FormatBytes(_diskUsage.TotalBytes)} · " +
+                $"{FormatBytes(_diskUsage.FreeBytes)} free");
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private void SetDiskUsageBar(double percent)

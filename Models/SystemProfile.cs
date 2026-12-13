@@ -30,8 +30,32 @@ public sealed record SystemProfile
     /// <summary>Filesystem type of the root mount, when it can be detected.</summary>
     public string? RootFilesystem { get; init; }
 
+    /// <summary>Device or dataset backing the root mount, when it can be detected.</summary>
+    public string? RootDevice { get; init; }
+
+    /// <summary>Btrfs subvolume mounted as root, when present.</summary>
+    public string? RootSubvolume { get; init; }
+
+    /// <summary>Comma-separated mount options of the root filesystem.</summary>
+    public string RootMountOptions { get; init; } = string.Empty;
+
     /// <summary>Short filesystem description shown in the UI.</summary>
     public string FilesystemSummary { get; init; } = "--";
+
+    /// <summary>Device label for the dashboard, falling back to the filesystem type.</summary>
+    public string DeviceSummary =>
+        !string.IsNullOrWhiteSpace(RootDevice)
+            ? RootDevice
+            : !string.IsNullOrWhiteSpace(RootFilesystem)
+                ? RootFilesystem
+                : FilesystemSummary;
+
+    /// <summary>Filesystem type plus the underlying device, for the CLI header.</summary>
+    public string FilesystemDetail =>
+        string.IsNullOrWhiteSpace(RootDevice) ||
+        string.Equals(RootDevice, FilesystemSummary, StringComparison.OrdinalIgnoreCase)
+            ? FilesystemSummary
+            : $"{FilesystemSummary} ({RootDevice})";
 
     /// <summary>True when Btrfs snapshots were detected on the system.</summary>
     public bool HasBtrfsSnapshots { get; init; }

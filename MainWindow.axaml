@@ -219,12 +219,12 @@
                        VerticalAlignment="Center"
                        ToolTip.Tip="Refreshes automatically every 10 seconds"/>
           </Grid>
-          <Grid ColumnDefinitions="Auto,*">
-            <TextBlock x:Name="FilesystemStatusText" Text="Analyzing mounts..." FontSize="18" FontWeight="Bold"
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="FilesystemDeviceText" Text="Analyzing mounts..." FontSize="15" FontWeight="Bold"
                        Foreground="{DynamicResource AppForegroundStrongBrush}"
-                       VerticalAlignment="Center"/>
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="DiskUsageDetailText" Grid.Column="1" Text="Reading free space..."
-                       Margin="8,0,0,0" FontSize="10.5"
+                       Margin="8,0,0,0" MaxWidth="150" FontSize="10.5"
                        Foreground="{DynamicResource AppMutedForegroundBrush}"
                        HorizontalAlignment="Right" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis"/>
@@ -238,6 +238,16 @@
                       Background="{DynamicResource AppAccentBrush}"/>
             </Grid>
           </Border>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,1,0,0">
+            <TextBlock x:Name="DiskUsageUsedText" Text="Reading usage..."
+                       FontSize="10.5"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"
+                       TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="DiskUsageSubvolumeText" Grid.Column="1" Text=""
+                       Margin="8,0,0,0" MaxWidth="110" FontSize="10.5"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"
+                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+          </Grid>
         </StackPanel>
       </Border>
     </Grid>
