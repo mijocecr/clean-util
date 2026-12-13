@@ -79,6 +79,12 @@ public partial class MainWindow : Window
             RebuildLargeFileRows();
             UpdateDiskUsageUi();
         };
+
+        // Give every list an explicit empty-state row from the start, so the
+        // reserved area never looks like a collapsed or broken control.
+        RebuildVisibleRows();
+        RebuildSnapshotRows();
+        RebuildLargeFileRows();
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -1025,9 +1031,21 @@ public partial class MainWindow : Window
     {
         SnapshotRowsPanel.Children.Clear();
 
-        foreach (var snapshot in _snapshots.OrderByDescending(snapshot => snapshot.CreatedAt))
+        if (_snapshots.Count == 0)
         {
-            SnapshotRowsPanel.Children.Add(CreateSnapshotRow(snapshot));
+            string message = !_snapshotsLoaded
+                ? "No snapshots loaded yet. Open this tab or press Refresh."
+                : _snapshotsLoading
+                    ? "Loading snapshots..."
+                    : "No Btrfs snapshots found on the mounted subvolumes.";
+            SnapshotRowsPanel.Children.Add(CreateEmptyListMessage(message));
+        }
+        else
+        {
+            foreach (var snapshot in _snapshots.OrderByDescending(snapshot => snapshot.CreatedAt))
+            {
+                SnapshotRowsPanel.Children.Add(CreateSnapshotRow(snapshot));
+            }
         }
 
         SyncSnapshotMasterCheckBox();
@@ -1383,9 +1401,21 @@ public partial class MainWindow : Window
             .OrderByDescending(file => file.SizeBytes)
             .ToList();
 
-        foreach (var file in visible)
+        if (visible.Count == 0)
         {
-            LargeFileRowsPanel.Children.Add(CreateLargeFileRow(file));
+            string message = !_largeFilesLoaded
+                ? "No files loaded yet. Press Refresh to scan for large files."
+                : _largeFiles.Count == 0
+                    ? "No large files were found above the minimum threshold."
+                    : $"No files ≥ {_largeFileThresholdLabel} found. Try a lower threshold.";
+            LargeFileRowsPanel.Children.Add(CreateEmptyListMessage(message));
+        }
+        else
+        {
+            foreach (var file in visible)
+            {
+                LargeFileRowsPanel.Children.Add(CreateLargeFileRow(file));
+            }
         }
 
         LargeFileSummaryText.Text = !_largeFilesLoaded
@@ -1639,12 +1669,38 @@ public partial class MainWindow : Window
     {
         ItemsRowsPanel.Children.Clear();
 
-        foreach (var item in GetFilteredItems())
+        var visible = GetFilteredItems().ToList();
+        if (visible.Count == 0)
         {
-            ItemsRowsPanel.Children.Add(CreateItemRow(item));
+            string message = _allItems.Count == 0
+                ? "No cleanup candidates yet. Press Scan to audit the system."
+                : "No items match the current search or risk filter.";
+            ItemsRowsPanel.Children.Add(CreateEmptyListMessage(message));
+        }
+        else
+        {
+            foreach (var item in visible)
+            {
+                ItemsRowsPanel.Children.Add(CreateItemRow(item));
+            }
         }
 
         SyncMasterCheckBox();
+    }
+
+    private Control CreateEmptyListMessage(string message)
+    {
+        return new TextBlock
+        {
+            Text = message,
+            Foreground = GetBrush("AppMutedForegroundBrush"),
+            FontSize = 12,
+            FontStyle = FontStyle.Italic,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(12, 16, 12, 16)
+        };
     }
 
     private Control CreateItemRow(ScanItem item)
