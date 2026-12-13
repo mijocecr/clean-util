@@ -18,6 +18,9 @@ risk levels and a dry-run mode by default.
 Early development (`v0.1.0`). The project currently includes:
 
 - Avalonia 11 desktop shell with a system profile dashboard.
+- The Scan action is highlighted with a tinted accent style and a soft pulsing
+  halo, so the first step is obvious. The halo pauses while a scan runs and the
+  button becomes Cancel.
 - Dashboard graph of the system disk (`/`) with used, free and total space, a
   percentage and a color threshold. It is only indicative, reads the filesystem
   without root, refreshes immediately at startup and every 10 seconds, and also

@@ -1746,6 +1746,8 @@ public partial class MainWindow : Window
             // One dynamic button: Scan while idle, Cancel while an operation runs.
             ScanButton.Content = busy ? "✖ Cancel" : "🔍 Scan";
             ScanButton.IsEnabled = true;
+            // Do not keep the attention halo while the button means Cancel.
+            ScanGlow.Classes.Set("Pulse", !busy);
             SelectSafeButton.IsEnabled = !busy;
             UnselectAllButton.IsEnabled = !busy;
             CleanButton.IsEnabled = !busy && _sudoReady && _allItems.Any(item => item.IsSelected)

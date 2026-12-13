@@ -48,6 +48,49 @@
       <Setter Property="Foreground" Value="{DynamicResource AppPrimaryDisabledForegroundBrush}"/>
     </Style>
 
+    <!-- Scan is the entry point of the workflow. It gets a tinted accent fill
+         and a soft pulse so it stands out without competing with the solid
+         accent of Clean, which is the destructive confirmation step. -->
+    <Style Selector="Button.ScanBtn">
+      <Setter Property="Background" Value="{DynamicResource ScanBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ScanForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="18,8"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.ScanBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ScanHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.ScanBtn:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AppToolbarDisabledBackgroundBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AppToolbarDisabledForegroundBrush}"/>
+    </Style>
+
+    <!-- Gentle halo behind Scan while it is idle. The Pulse class is removed
+         during a scan so the Cancel state does not keep flashing. -->
+    <Style Selector="Border.ScanGlow">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="Border.ScanGlow.Pulse">
+      <Style.Animations>
+        <Animation Duration="0:0:2.2" IterationCount="INFINITE">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0.05"/>
+          </KeyFrame>
+          <KeyFrame Cue="50%">
+            <Setter Property="Opacity" Value="0.62"/>
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="0.05"/>
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
     <!-- Destructive action button (delete snapshots) -->
     <Style Selector="Button.DangerBtn">
       <Setter Property="Background" Value="{DynamicResource AppDangerButtonBrush}"/>
@@ -103,8 +146,17 @@
           <!-- Scan mirrors the measured width of Clean Selected, whose label
                changes with the selected size. MinWidth avoids a zero-width
                first frame before the binding resolves. -->
-          <Button x:Name="ScanButton" Classes="ToolbarBtn" Content="🔍 Scan" MinWidth="120"
-                  Width="{Binding #CleanButton.Bounds.Width}" Click="OnScanButtonClick"/>
+          <Grid VerticalAlignment="Center">
+            <Border x:Name="ScanGlow" Classes="ScanGlow Pulse"
+                    Background="{DynamicResource ScanBackgroundBrush}"
+                    CornerRadius="7"
+                    BoxShadow="0 0 14 1 #552D7FF7"
+                    IsHitTestVisible="False"/>
+            <Button x:Name="ScanButton" Classes="ScanBtn" Content="🔍 Scan" MinWidth="120"
+                    Width="{Binding #CleanButton.Bounds.Width}"
+                    ToolTip.Tip="Scan the system for cleanup candidates"
+                    Click="OnScanButtonClick"/>
+          </Grid>
           <Button x:Name="CleanButton" Classes="PrimaryBtn" Content="Clean Selected (0 B)" Click="OnCleanClick" IsEnabled="False"/>
         </StackPanel>
 
