@@ -204,56 +204,43 @@
         </StackPanel>
       </Border>
 
-      <!-- Card 3: filesystem -->
+      <!-- Card 3: filesystem and compact disk usage -->
       <Border Grid.Column="2" Background="{DynamicResource AppSurfaceBrush}"
               BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
               CornerRadius="8" Padding="14,10" Margin="6,0,0,0">
         <StackPanel Spacing="4">
-          <TextBlock Text="Filesystem:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
-          <TextBlock x:Name="FilesystemStatusText" Text="Analyzing mounts..." FontSize="18" FontWeight="Bold"
-                     Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Filesystem:" FontSize="12"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"
+                       VerticalAlignment="Center"/>
+            <TextBlock x:Name="DiskUsagePercentText" Grid.Column="1" Text="Measuring..."
+                       FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"
+                       VerticalAlignment="Center"
+                       ToolTip.Tip="Refreshes automatically every 10 seconds"/>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock x:Name="FilesystemStatusText" Text="Analyzing mounts..." FontSize="18" FontWeight="Bold"
+                       Foreground="{DynamicResource AppForegroundStrongBrush}"
+                       VerticalAlignment="Center"/>
+            <TextBlock x:Name="DiskUsageDetailText" Grid.Column="1" Text="Reading free space..."
+                       Margin="8,0,0,0" FontSize="10.5"
+                       Foreground="{DynamicResource AppMutedForegroundBrush}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"/>
+          </Grid>
+          <Border Height="5" Margin="0,2,0,0"
+                  Background="{DynamicResource AppSurfaceAltBrush}"
+                  CornerRadius="2.5" ClipToBounds="True"
+                  ToolTip.Tip="Used space reported by the root filesystem. Reserved blocks may not be available to your user.">
+            <Grid x:Name="DiskUsageBar" ColumnDefinitions="*,*">
+              <Border x:Name="DiskUsageUsedBar" Grid.Column="0"
+                      Background="{DynamicResource AppAccentBrush}"/>
+            </Grid>
+          </Border>
         </StackPanel>
       </Border>
     </Grid>
-
-    <!-- 2b. SYSTEM DISK USAGE -->
-    <Border DockPanel.Dock="Top" Background="{DynamicResource AppSurfaceBrush}"
-            BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
-            CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
-      <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto">
-          <TextBlock Grid.Column="0" Text="System disk (/)" FontSize="12" FontWeight="SemiBold"
-                     Foreground="{DynamicResource AppForegroundStrongBrush}"
-                     VerticalAlignment="Center"/>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock x:Name="DiskUsagePercentText" Text="Measuring..."
-                       FontSize="12" FontWeight="SemiBold"
-                       Foreground="{DynamicResource AppMutedForegroundBrush}"
-                       VerticalAlignment="Center"/>
-            <Button x:Name="DiskUsageRefreshButton" Classes="ToolbarBtn" Content="↻"
-                    Padding="8,1" FontSize="11" Click="OnDiskUsageRefreshClick"
-                    ToolTip.Tip="Refresh disk usage"/>
-          </StackPanel>
-        </Grid>
-
-        <!-- Rounded track; the used column is resized from code. -->
-        <Border DockPanel.Dock="Bottom" Height="12" Margin="0,8,0,0"
-                VerticalAlignment="Center"
-                Background="{DynamicResource AppSurfaceAltBrush}"
-                CornerRadius="6" ClipToBounds="True"
-                ToolTip.Tip="Used space reported by the root filesystem. Reserved blocks may not be available to your user.">
-          <Grid x:Name="DiskUsageBar" ColumnDefinitions="*,*">
-            <Border x:Name="DiskUsageUsedBar" Grid.Column="0"
-                    Background="{DynamicResource AppAccentBrush}"/>
-          </Grid>
-        </Border>
-
-        <TextBlock x:Name="DiskUsageDetailText" DockPanel.Dock="Bottom"
-                   Text="Reading free space..."
-                   Margin="0,6,0,0" FontSize="11.5"
-                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
-      </DockPanel>
-    </Border>
 
     <!-- 3. STATUS BAR AND AUDIT CONSOLE -->
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">

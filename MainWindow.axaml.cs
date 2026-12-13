@@ -229,7 +229,9 @@ public partial class MainWindow : Window
         {
             DiskUsagePercentText.Text = "Unavailable";
             DiskUsagePercentText.Foreground = GetBrush("AppMutedForegroundBrush");
-            DiskUsageDetailText.Text = "Could not read the free space of the system disk.";
+            DiskUsageDetailText.Text = string.Empty;
+            ToolTip.SetTip(DiskUsageDetailText,
+                "Could not read the free space of the system disk.");
             DiskUsageUsedBar.Background = GetBrush("AppSurfaceAltBrush");
             SetDiskUsageBar(0);
             return;
@@ -248,9 +250,11 @@ public partial class MainWindow : Window
 
         DiskUsagePercentText.Text = $"{percent:0}% used";
         DiskUsagePercentText.Foreground = GetBrush(brushKey);
-        DiskUsageDetailText.Text =
-            $"{FormatBytes(_diskUsage.UsedBytes)} used of {FormatBytes(_diskUsage.TotalBytes)}" +
-            $" · {FormatBytes(_diskUsage.FreeBytes)} free";
+        DiskUsageDetailText.Text = $"{FormatBytes(_diskUsage.FreeBytes)} free";
+        ToolTip.SetTip(DiskUsageDetailText,
+            $"{FormatBytes(_diskUsage.UsedBytes)} used of " +
+            $"{FormatBytes(_diskUsage.TotalBytes)} · " +
+            $"{FormatBytes(_diskUsage.FreeBytes)} free");
         DiskUsageUsedBar.Background = GetBrush(brushKey);
         SetDiskUsageBar(percent);
     }
@@ -261,12 +265,6 @@ public partial class MainWindow : Window
         double used = Math.Clamp(percent, 0, 100);
         DiskUsageBar.ColumnDefinitions[0].Width = new GridLength(used, GridUnitType.Star);
         DiskUsageBar.ColumnDefinitions[1].Width = new GridLength(100 - used, GridUnitType.Star);
-    }
-
-    private void OnDiskUsageRefreshClick(object? sender, RoutedEventArgs e)
-    {
-        RefreshDiskUsage();
-        AppendLog("[INFO] Disk usage refreshed.");
     }
 
     private async Task ShowMessageAsync(string title, string message)
