@@ -16,6 +16,17 @@ public sealed record PackageCacheDefinition(
     string Details);
 
 /// <summary>
+/// How to decide whether a package manager is using its database or cache.
+/// Marker files exist only while the manager runs. Advisory lock files may
+/// exist permanently, so they must be probed through the kernel lock table
+/// instead of <see cref="System.IO.File.Exists"/>.
+/// </summary>
+public sealed record PackageManagerLockDefinition(
+    IReadOnlyList<string> BusyMarkers,
+    IReadOnlyList<string> AdvisoryLockFiles,
+    IReadOnlyList<string> ProcessNames);
+
+/// <summary>
 /// Package-manager support table. Detection is based on the executable found
 /// on PATH, so derivatives (Linux Mint, Pop!_OS, CachyOS, Rocky, Bazzite...)
 /// work without hard-coding distribution names.
@@ -142,6 +153,103 @@ public static class PackageManagerCatalog
             _ => null
         };
     }
+
+    /// <summary>
+    /// Lock probe for each supported manager. It only lists mechanisms that can
+    /// be verified on a real system:
+    /// <list type="bullet">
+    /// <item>pacman creates <c>/var/lib/pacman/db.lck</c> while holding the
+    /// database and deletes it on exit.</item>
+    /// <item>apt/dpkg lock files always exist; the kernel lock table tells
+    /// whether a process actually holds one.</item>
+    /// <item>rpm-based managers use the rpm transaction lock. zypper also
+    /// writes <c>/run/zypp.pid</c> during a transaction.</item>
+    /// <item>For managers without a documented, stable lock path the probe
+    /// relies on the running process name instead of guessing a file.</item>
+    /// </list>
+    /// </summary>
+    public static PackageManagerLockDefinition? GetLockDefinition(string executable) =>
+        executable switch
+        {
+            "rpm-ostree" => new PackageManagerLockDefinition(
+                [],
+                [],
+                ["rpm-ostree"]),
+
+            "apk" => new PackageManagerLockDefinition(
+                [],
+                ["/var/lib/apk/db/lock"],
+                ["apk"]),
+
+            "xbps-install" => new PackageManagerLockDefinition(
+                [],
+                [],
+                [
+                    "xbps-install",
+                    "xbps-remove",
+                    "xbps-pkgdb",
+                    "xbps-reconfigure",
+                    "xbps-alternatives"
+                ]),
+
+            "eopkg" => new PackageManagerLockDefinition(
+                [],
+                [],
+                ["eopkg"]),
+
+            "emerge" => new PackageManagerLockDefinition(
+                [],
+                [],
+                ["emerge", "ebuild"]),
+
+            "swupd" => new PackageManagerLockDefinition(
+                [],
+                [],
+                ["swupd"]),
+
+            "pacman" => new PackageManagerLockDefinition(
+                ["/var/lib/pacman/db.lck"],
+                [],
+                ["pacman"]),
+
+            "apt" => new PackageManagerLockDefinition(
+                [],
+                [
+                    "/var/lib/dpkg/lock-frontend",
+                    "/var/lib/dpkg/lock",
+                    "/var/lib/apt/lists/lock",
+                    "/var/cache/apt/archives/lock"
+                ],
+                ["apt", "apt-get", "dpkg", "aptitude", "unattended-upgrades"]),
+
+            "dnf5" or "dnf" => new PackageManagerLockDefinition(
+                [],
+                RpmLockFiles,
+                ["dnf", "dnf5", "microdnf", "rpm"]),
+
+            "zypper" => new PackageManagerLockDefinition(
+                ["/run/zypp.pid", "/var/run/zypp.pid"],
+                RpmLockFiles,
+                ["zypper", "rpm"]),
+
+            "urpmi" => new PackageManagerLockDefinition(
+                [],
+                RpmLockFiles,
+                ["urpmi", "urpme", "rpm"]),
+
+            "nix" => new PackageManagerLockDefinition(
+                [],
+                [],
+                ["nix", "nix-store", "nix-build"]),
+
+            _ => null
+        };
+
+    private static readonly IReadOnlyList<string> RpmLockFiles =
+    [
+        "/var/lib/rpm/.rpm.lock",
+        "/usr/lib/sysimage/rpm/.rpm.lock"
+    ];
 
     /// <summary>Friendly name for the dashboard and log messages.</summary>
     public static string GetDisplayName(string executable) =>

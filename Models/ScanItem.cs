@@ -30,6 +30,18 @@ public sealed class ScanItem
     /// <summary>Whether cleaning this item requires administrative privileges.</summary>
     public bool RequiresRoot { get; init; }
 
+    /// <summary>
+    /// Package manager whose lock must be free before this item can be cleaned.
+    /// Null for items that do not touch a package manager database or cache.
+    /// </summary>
+    public string? PackageManager { get; init; }
+
+    /// <summary>
+    /// Transient state shown next to the item (for example
+    /// "Package manager busy"). It is refreshed by the executor.
+    /// </summary>
+    public string? Status { get; set; }
+
     /// <summary>Whether the user selected the item for cleaning.</summary>
     public bool IsSelected { get; set; }
 

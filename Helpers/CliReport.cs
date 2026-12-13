@@ -33,6 +33,7 @@ internal sealed record CliReportSummary(
     long EstimatedBytes,
     string Estimated,
     int Succeeded,
+    int Skipped,
     int Failed,
     long FreedBytes,
     string Freed);
@@ -57,6 +58,7 @@ internal sealed record CliReportAction(
 
 internal sealed record CliReportResult(
     bool Success,
+    bool Skipped,
     long FreedBytes,
     string Freed,
     long RemainingBytes,
@@ -67,7 +69,9 @@ internal sealed record CliExecutedItem(ScanItem Item, CleanupItemResult Result);
 
 internal static class CliReport
 {
-    public const int SchemaVersion = 1;
+    // Version 2 adds the separate "skipped" counters and per-item flag used
+    // when a package manager is busy.
+    public const int SchemaVersion = 2;
 
     public static CliReportData CreateScan(
         SystemProfile profile,
@@ -133,8 +137,9 @@ internal static class CliReport
 
         long estimated = selection.Selected.Sum(item => item.EstimatedBytes);
         long freed = executed.Sum(item => item.Result.FreedBytes);
-        int succeeded = executed.Count(item => item.Result.Success);
-        int failed = executed.Count - succeeded;
+        int succeeded = executed.Count(item => item.Result.Success && !item.Result.Skipped);
+        int skipped = executed.Count(item => item.Result.Skipped);
+        int failed = executed.Count - succeeded - skipped;
 
         return new CliReportData(
             SchemaVersion,
@@ -159,6 +164,7 @@ internal static class CliReport
                 estimated,
                 ByteFormatter.Format(estimated),
                 succeeded,
+                skipped,
                 failed,
                 freed,
                 ByteFormatter.Format(freed)),
@@ -189,6 +195,7 @@ internal static class CliReport
                 ? null
                 : new CliReportResult(
                     result.Success,
+                    result.Skipped,
                     result.FreedBytes,
                     ByteFormatter.Format(result.FreedBytes),
                     result.RemainingBytes,

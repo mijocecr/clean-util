@@ -103,6 +103,32 @@ public class CliReportTests
         Assert.False(report.Items[1].Result!.Success);
     }
 
+    [Fact]
+    public void CleanReportSeparatesSkippedFromFailed()
+    {
+        var options = CliOptions.Parse(["clean", "--json", "--risk", "all"]).Options!;
+        var item = Item("pkg-cache-pacman", "Package cache (pacman)", RiskLevel.Moderate, 100);
+        var selection = CliOptions.Select([item], options);
+        var executed = new List<CliExecutedItem>
+        {
+            new(item, new CleanupItemResult(
+                Success: false,
+                FreedBytes: 0,
+                RemainingBytes: 100,
+                Message: "pacman is running (/var/lib/pacman/db.lck exists).",
+                Skipped: true))
+        };
+
+        var report = CliReport.CreateClean(
+            Profile, true, options, 1, selection, confirmed: true, executed);
+
+        Assert.Equal(0, report.Summary.Succeeded);
+        Assert.Equal(1, report.Summary.Skipped);
+        Assert.Equal(0, report.Summary.Failed);
+        Assert.True(report.Items[0].Result!.Skipped);
+        Assert.Contains("pacman", report.Items[0].Result!.Message);
+    }
+
     private static ScanItem Item(
         string id,
         string category,

@@ -2,7 +2,8 @@
 
 Fecha: 2026-12-12  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 242 tests en Release y release publicado con
+`clean-util-bin 0.1.0-1`, 242 tests en Release (254 tras el bloqueo de
+gestores) y release publicado con
 binario, `.pdb`, tarball, AppImage, `.zsync` y `SHA256SUMS`.
 
 Esta nota no repite la arquitectura completa: para el contexto del proyecto,
@@ -25,6 +26,13 @@ El orden dentro de cada bloque es el orden recomendado de trabajo.
 ## P0 — Antes de una versión estable
 
 ### 1. Bloqueo y concurrencia de los gestores de paquetes
+
+**Estado: implementado.** Ver `Helpers/PackageManagerLock.cs`,
+`Models/PackageManagerLockStatus.cs` y `tests/CLEAN-Util.Tests/PackageManagerLockTests.cs`.
+Se comprueba en el escaneo (para mostrarlo) y se vuelve a comprobar justo antes
+de ejecutar. Si el gestor está ocupado, el ítem se omite, conserva su tamaño
+estimado y no impide limpiar el resto. La CLI lo marca como `[SKIP]`, el JSON
+separa `skipped` de `failed` y la GUI muestra `Package manager busy`.
 
 **Por qué:** hoy se puede lanzar una limpieza mientras `pacman`, `apt`, `dnf`,
 `zypper`, `apk`, etc. están instalando o actualizando. Según el gestor, eso
@@ -64,7 +72,7 @@ La salida JSON incluye el motivo.
 
 ### 2. Tests de integración de las acciones destructivas
 
-**Por qué:** los 242 tests actuales son principalmente unitarios. Cubren
+**Por qué:** los 254 tests actuales son principalmente unitarios. Cubren
 parsing, catálogos y cálculos, pero no garantizan que una acción real borre
 solo lo permitido, que los comandos exactos sean los esperados ni que los
 motores externos respeten las reglas de seguridad.
@@ -295,7 +303,7 @@ sin comandos adicionales.
 
 ## Orden recomendado de trabajo
 
-1. Lock de gestores de paquetes + tests unitarios.
+1. ~~Lock de gestores de paquetes + tests unitarios.~~ (hecho)
 2. Proyecto de tests de integración y job de CI.
 3. Modo GUI solo usuario.
 4. Configuración persistente y exclusiones.

@@ -288,6 +288,23 @@ public static class CleanupScanner
                 definition.CachePaths,
                 $"Run: {definition.CacheCommand}");
 
+        var lockStatus = await PackageManagerLock.CheckAsync(manager, cancellationToken);
+
+        string? status = lockStatus.State switch
+        {
+            PackageManagerLockState.Busy =>
+                $"Package manager busy: {lockStatus.Reason}",
+            PackageManagerLockState.Unknown =>
+                "Package manager state could not be verified.",
+            _ => null
+        };
+
+        if (lockStatus.IsBusy)
+        {
+            progress.Report(
+                $"[WARN] {lockStatus.Reason} The cache item will be skipped if it is still busy at cleanup time.");
+        }
+
         string target = string.Join(
             " + ", definition.CachePaths.Select(DisplayPath));
 
@@ -301,7 +318,9 @@ public static class CleanupScanner
             definition.Details,
             action,
             progress,
-            cancellationToken);
+            cancellationToken,
+            packageManager: manager,
+            status: status);
     }
 
     private static async Task AddJournalAsync(
@@ -684,7 +703,9 @@ public static class CleanupScanner
         CleanupAction action,
         IProgress<string> progress,
         CancellationToken cancellationToken,
-        long? estimatedBytes = null)
+        long? estimatedBytes = null,
+        string? packageManager = null,
+        string? status = null)
     {
         // Root-only targets (Docker storage, system caches) may be impossible
         // to stat as the current user. Let the root measurement decide instead
@@ -718,6 +739,8 @@ public static class CleanupScanner
             Risk = risk,
             Details = details,
             RequiresRoot = requiresRoot,
+            PackageManager = packageManager,
+            Status = status,
             Action = action
         });
 

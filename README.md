@@ -25,6 +25,10 @@ Early development (`v0.1.0`). The project currently includes:
   Linux (`swupd`), Mageia (`urpmi`) and Fedora atomic (`rpm-ostree`). NixOS is
   detected; its store is intentionally left alone because it is not a package
   cache.
+- Package-cache cleanup re-checks the manager's lock at execution time. A
+  running `pacman`, `apt`/`dpkg`, `dnf`, `zypper`, `apk`, Portage and the other
+  supported managers cause the item to be skipped with a visible reason instead
+  of running concurrently.
 - The systemd journal, coredumps, thumbnails, trash, browser web caches
   (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera) and a broad set of
   developer caches: pip, uv, npm, pnpm, Yarn, Bun, Deno, Go, Cargo, NuGet,
@@ -243,8 +247,11 @@ to a GitHub release with the same tag.
   excluded from the scan, so it reports a lower-bound size and the executor
   reports the actual freed bytes.
 - Package-cache commands are fixed per manager and only touch the documented
-  cache directories. The Gentoo source cache is cleared as a directory action;
-  no package database or installed file is modified.
+  cache directories. Before running one, the executor probes the manager's
+  marker file, advisory lock (`/proc/locks`) and running processes; a busy
+  manager skips the item instead of failing the whole cleanup. The Gentoo
+  source cache is cleared as a directory action; no package database or
+  installed file is modified.
 - The large-files tab is read-only: it can open a containing folder but never
   deletes a file.
 

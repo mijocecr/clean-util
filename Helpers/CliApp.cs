@@ -178,7 +178,10 @@ public static class CliApp
                 return ExitSuccess;
             }
 
-            WriteCleanPlan(output, options, scanned.Count, selection);
+            var lockStatuses = await PackageManagerLock.CheckForItemsAsync(
+                selection.Selected, cts.Token);
+
+            WriteCleanPlan(output, options, scanned.Count, selection, lockStatuses);
 
             if (options.DryRun)
             {
@@ -233,9 +236,9 @@ public static class CliApp
                 WriteCleanSummary(output, executed);
             }
 
-            return executed.All(item => item.Result.Success)
-                ? ExitSuccess
-                : ExitFailure;
+            return executed.Any(item => !item.Result.Success && !item.Result.Skipped)
+                ? ExitFailure
+                : ExitSuccess;
         }
         catch (OperationCanceledException)
         {
@@ -516,6 +519,11 @@ public static class CliApp
         output.Result($"  {item.Category} · {item.TargetPathOrCommand}");
         output.Result($"  {item.Details}");
 
+        if (!string.IsNullOrWhiteSpace(item.Status))
+        {
+            output.Result($"  {item.Status}");
+        }
+
         if (detailed)
         {
             WriteAction(item.Action, "  ", output.Result);
@@ -526,7 +534,8 @@ public static class CliApp
         CliOutput output,
         CliOptions options,
         int candidates,
-        CliSelection selection)
+        CliSelection selection,
+        IReadOnlyDictionary<string, PackageManagerLockStatus>? lockStatuses = null)
     {
         long total = selection.Selected.Sum(item => item.EstimatedBytes);
 
@@ -539,6 +548,20 @@ public static class CliApp
                 options.Risks
                     .OrderBy(risk => risk)
                     .Select(CliReport.RiskName)));
+
+        if (lockStatuses is not null)
+        {
+            foreach (var status in lockStatuses.Values
+                         .Where(status => status.State != PackageManagerLockState.Free))
+            {
+                output.Plan(status.IsBusy
+                    ? $"Package manager: {status.Reason} " +
+                      "The cache will be skipped if it is still busy."
+                    : $"Package manager: {status.Reason} " +
+                      "The cache will run with a warning if the lock cannot be verified.");
+            }
+        }
+
         output.Plan();
 
         int index = 1;
@@ -549,6 +572,12 @@ public static class CliApp
                 $"{ByteFormatter.Format(item.EstimatedBytes),10}  {item.Id}");
             output.Plan($"  {item.Category} · {item.TargetPathOrCommand}");
             output.Plan($"  {item.Details}");
+
+            if (!string.IsNullOrWhiteSpace(item.Status))
+            {
+                output.Plan($"  {item.Status}");
+            }
+
             WriteAction(item.Action, "  ", output.Plan);
             output.Plan();
             index++;
@@ -563,28 +592,48 @@ public static class CliApp
     {
         output.Result();
 
-        var failedItems = executed
-            .Where(item => !item.Result.Success)
+        var skippedItems = executed
+            .Where(item => item.Result.Skipped)
             .ToList();
+
+        var failedItems = executed
+            .Where(item => !item.Result.Success && !item.Result.Skipped)
+            .ToList();
+
+        foreach (var item in skippedItems)
+        {
+            output.Result($"[SKIP] {item.Item.Id}: {item.Result.Message}");
+        }
 
         foreach (var item in failedItems)
         {
             output.Result($"[FAIL] {item.Item.Id}: {item.Result.Message}");
         }
 
-        if (failedItems.Count > 0)
+        if (skippedItems.Count + failedItems.Count > 0)
         {
             output.Result();
         }
 
-        int succeeded = executed.Count(item => item.Result.Success);
-        int failed = executed.Count - succeeded;
+        int succeeded = executed.Count(item => item.Result.Success && !item.Result.Skipped);
+        int skipped = skippedItems.Count;
+        int failed = failedItems.Count;
         long freed = executed.Sum(item => item.Result.FreedBytes);
 
+        string details = string.Empty;
+        if (skipped > 0)
+        {
+            details += $"; {skipped} skipped";
+        }
+
+        if (failed > 0)
+        {
+            details += $"; {failed} failed";
+        }
+
         output.Result(
-            $"Cleanup finished: {succeeded} of {executed.Count} succeeded; " +
-            $"{ByteFormatter.Format(freed)} actually freed" +
-            (failed > 0 ? $"; {failed} failed." : "."));
+            $"Cleanup finished: {succeeded} of {executed.Count} succeeded" +
+            $"{details}; {ByteFormatter.Format(freed)} actually freed.");
     }
 
     private static void WriteRiskBreakdown(

@@ -391,6 +391,7 @@ public partial class MainWindow : Window
             var progress = new Progress<string>(message => AppendLog(message));
 
             int succeeded = 0;
+            int skipped = 0;
             int failed = 0;
             long measuredFreed = 0;
 
@@ -401,10 +402,20 @@ public partial class MainWindow : Window
 
                 var result = await CleanupExecutor.ExecuteAsync(item, progress, token);
 
+                if (result.Skipped)
+                {
+                    skipped++;
+                    item.Status = "Package manager busy";
+                    item.IsSelected = false;
+                    AppendLog($"[SKIP] {item.Category}: {result.Message}");
+                    continue;
+                }
+
                 if (result.Success)
                 {
                     succeeded++;
                     measuredFreed += result.FreedBytes;
+                    item.Status = null;
 
                     if (result.RemainingBytes > 0)
                     {
@@ -441,6 +452,13 @@ public partial class MainWindow : Window
             AppendLog(
                 $"[OK] Cleanup finished: {succeeded} of {selected.Count} succeeded, " +
                 $"{FormatBytes(measuredFreed)} actually freed.");
+
+            if (skipped > 0)
+            {
+                AppendLog(
+                    $"[WARN] {ItemCount(skipped)} skipped because the package manager is busy; " +
+                    "run the cleanup again when it finishes.");
+            }
 
             if (failed > 0)
             {
@@ -1572,7 +1590,9 @@ public partial class MainWindow : Window
 
         var detailsText = new TextBlock
         {
-            Text = item.Details,
+            Text = string.IsNullOrWhiteSpace(item.Status)
+                ? item.Details
+                : $"{item.Details} · {item.Status}",
             Foreground = GetBrush("AppMutedForegroundBrush"),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
