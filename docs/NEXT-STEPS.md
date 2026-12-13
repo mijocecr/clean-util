@@ -2,8 +2,8 @@
 
 Fecha: 2026-12-12  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 242 tests en Release (254 tras el bloqueo de
-gestores) y release publicado con
+`clean-util-bin 0.1.0-1`, 242 tests en Release (259 tras el bloqueo de
+gestores y el panel de disco) y release publicado con
 binario, `.pdb`, tarball, AppImage, `.zsync` y `SHA256SUMS`.
 
 Esta nota no repite la arquitectura completa: para el contexto del proyecto,
@@ -72,7 +72,7 @@ La salida JSON incluye el motivo.
 
 ### 2. Tests de integración de las acciones destructivas
 
-**Por qué:** los 254 tests actuales son principalmente unitarios. Cubren
+**Por qué:** los 259 tests actuales son principalmente unitarios. Cubren
 parsing, catálogos y cálculos, pero no garantizan que una acción real borre
 solo lo permitido, que los comandos exactos sean los esperados ni que los
 motores externos respeten las reglas de seguridad.

@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private long _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
     private string _largeFileThresholdLabel = "5 GB";
     private SystemProfile _profile = new();
+    private DiskUsage _diskUsage = DiskUsage.Unavailable;
     private bool _sudoReady;
 
     public MainWindow()
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
             RebuildVisibleRows();
             RebuildSnapshotRows();
             RebuildLargeFileRows();
+            UpdateDiskUsageUi();
         };
     }
 
@@ -87,6 +89,7 @@ public partial class MainWindow : Window
         }
 
         UpdateProfileUi();
+        RefreshDiskUsage();
 
         // Same startup flow as the rest of the *-util suite: ask for the sudo
         // password before any privileged action is allowed.
@@ -191,6 +194,65 @@ public partial class MainWindow : Window
         FilesystemStatusText.Text = _profile.FilesystemSummary;
     }
 
+    private void RefreshDiskUsage()
+    {
+        _diskUsage = DiskUsageProbe.Read();
+        UpdateDiskUsageUi();
+    }
+
+    private void UpdateDiskUsageUi()
+    {
+        if (DiskUsagePercentText is null || DiskUsageDetailText is null ||
+            DiskUsageUsedBar is null || DiskUsageBar is null)
+        {
+            // The theme can change while the window is still being built.
+            return;
+        }
+
+        if (!_diskUsage.IsAvailable)
+        {
+            DiskUsagePercentText.Text = "Unavailable";
+            DiskUsagePercentText.Foreground = GetBrush("AppMutedForegroundBrush");
+            DiskUsageDetailText.Text = "Could not read the free space of the system disk.";
+            DiskUsageUsedBar.Background = GetBrush("AppSurfaceAltBrush");
+            SetDiskUsageBar(0);
+            return;
+        }
+
+        double percent = _diskUsage.UsedPercent;
+
+        // Blue while comfortable, amber when the disk starts to fill up and
+        // red when it needs attention.
+        string brushKey = percent switch
+        {
+            >= 90 => "AppDangerBrush",
+            >= 75 => "RiskModerateForegroundBrush",
+            _ => "AppAccentBrush"
+        };
+
+        DiskUsagePercentText.Text = $"{percent:0}% used";
+        DiskUsagePercentText.Foreground = GetBrush(brushKey);
+        DiskUsageDetailText.Text =
+            $"{FormatBytes(_diskUsage.UsedBytes)} used of {FormatBytes(_diskUsage.TotalBytes)}" +
+            $" · {FormatBytes(_diskUsage.FreeBytes)} free";
+        DiskUsageUsedBar.Background = GetBrush(brushKey);
+        SetDiskUsageBar(percent);
+    }
+
+    private void SetDiskUsageBar(double percent)
+    {
+        // Star columns keep the bar proportional when the window is resized.
+        double used = Math.Clamp(percent, 0, 100);
+        DiskUsageBar.ColumnDefinitions[0].Width = new GridLength(used, GridUnitType.Star);
+        DiskUsageBar.ColumnDefinitions[1].Width = new GridLength(100 - used, GridUnitType.Star);
+    }
+
+    private void OnDiskUsageRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        RefreshDiskUsage();
+        AppendLog("[INFO] Disk usage refreshed.");
+    }
+
     private async Task ShowMessageAsync(string title, string message)
     {
         var dialog = new Window
@@ -284,6 +346,7 @@ public partial class MainWindow : Window
                 TotalRecoverableText.Text = FormatBytes(totalBytes);
                 RebuildVisibleRows();
                 UpdateSelectionCounters();
+                RefreshDiskUsage();
             });
 
             AppendLog(
@@ -447,6 +510,7 @@ public partial class MainWindow : Window
                 TotalRecoverableText.Text = FormatBytes(_allItems.Sum(item => item.EstimatedBytes));
                 RebuildVisibleRows();
                 UpdateSelectionCounters();
+                RefreshDiskUsage();
             });
 
             AppendLog(
@@ -869,6 +933,7 @@ public partial class MainWindow : Window
 
             RebuildSnapshotRows();
             UpdateSnapshotCounters();
+            RefreshDiskUsage();
 
             AppendLog(
                 $"[OK] Snapshot deletion finished: {succeeded} of {selected.Count} succeeded" +
