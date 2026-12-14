@@ -65,8 +65,13 @@ Early development (`v0.1.0`). The project currently includes:
 - CLI with `scan` and `clean` commands, ID/category/risk filters, human-size
   thresholds, limits, JSON reports and stable exit codes. The legacy `--scan`,
   `--dry-run` and `--clean-safe` aliases keep working.
+- The GUI opens in **user-only mode** and never asks for a password just to
+  start. It scans and cleans user caches, browser data, development caches, the
+  trash and user-owned large files without sudo. An `Enable admin access`
+  button requests elevation only when the user decides to include system
+  modules and Btrfs snapshots. Cancelling leaves the app fully usable.
 - Shared sudo flow: `SudoEnvironment`, `ShellHelper`, in-memory credentials and
-  the startup password dialog (maximum 3 attempts, never written to disk).
+  the password dialog (maximum 3 attempts, never written to disk).
 
 The cleanup executor runs exactly the actions captured by the scan, measures
 each target before and after, and reports the space that was actually freed.
@@ -98,9 +103,23 @@ cd clean-util-bin
 makepkg -si
 ```
 
-CLEAN‑Util needs `sudo` for system caches. Optional tools enable their cleanup
-modules when installed: `pacman-contrib` (`paccache`), `flatpak`, `snapd`,
-`docker`, `podman`, `snapper` and `btrfs-progs`.
+System caches and Btrfs snapshots need `sudo`; user caches and user-owned files
+do not. The GUI starts in user-only mode and elevation is optional. Optional
+tools enable their cleanup modules when installed: `pacman-contrib`
+(`paccache`), `flatpak`, `snapd`, `docker`, `podman`, `snapper` and
+`btrfs-progs`.
+
+### User-only and administrator modes
+
+The GUI opens without requesting a password. In user-only mode it scans user
+caches, browser data, development caches, the trash and user-owned large files;
+system package caches, the system journal, systemd coredumps, Snap, rootful
+containers, system Flatpak and the Btrfs snapshots tab stay disabled.
+
+Press **Enable admin access** in the header when you need those modules. The
+password dialog appears only then, and cancelling it returns to user-only mode
+without closing or blocking the window. A user that cannot run `sudo` can keep
+using all user-level features.
 
 Pre-built archives and AppImages are available on the
 [releases page](https://github.com/mijocecr/clean-util/releases).
@@ -227,6 +246,9 @@ to a GitHub release with the same tag.
 
 ## Safety
 
+- The GUI starts in user-only mode. It never runs `sudo` unless the user presses
+  **Enable admin access** and authenticates; cancelling or lacking sudo leaves
+  every user-level feature available.
 - Scanning user paths never runs as root; only system caches and snapshots are
   measured or changed with sudo.
 - Elevation uses `sudo` only, exactly like the other `*-util` tools.

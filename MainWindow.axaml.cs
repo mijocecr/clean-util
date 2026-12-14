@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private SystemProfile _profile = new();
     private DiskUsage _diskUsage = DiskUsage.Unavailable;
     private readonly DispatcherTimer _diskUsageTimer;
+    private bool _sudoAvailable;
     private bool _sudoReady;
 
     public MainWindow()
@@ -91,8 +92,8 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
 
-        // Read the disk before any async detection or the sudo dialog, so the
-        // graph is populated the moment the window appears.
+        // Read the disk before any async detection, so the graph is populated
+        // the moment the window appears. No password dialog is shown here.
         RefreshDiskUsage();
         _diskUsageTimer.Start();
 
@@ -111,45 +112,82 @@ public partial class MainWindow : Window
             AppendLog($"[WARN] Could not detect the system profile: {ex.Message}");
         }
 
-        UpdateProfileUi();
-
-        // Same startup flow as the rest of the *-util suite: ask for the sudo
-        // password before any privileged action is allowed.
-        AppendLog("[INFO] Requesting administrator privileges...");
-        _sudoReady = await AuthenticateAsync();
-        UpdateProfileUi();
-
-        if (!_sudoReady)
+        // Only inspect whether sudo is available. No password is requested at
+        // startup: the window stays usable in user-only mode.
+        try
         {
-            StatusBarText.Text = "Mode: Not authenticated";
-            AppendLog("[WARN] Administrator privileges are not available. Press Scan to try again.");
+            _sudoAvailable = await Task.Run(SudoEnvironment.CurrentUserHasSudo);
+        }
+        catch (Exception ex)
+        {
+            _sudoAvailable = false;
+            AppendLog($"[WARN] Could not check sudo availability: {ex.Message}");
+        }
+
+        // root is already privileged: no password prompt or opt-in is needed.
+        _sudoReady = _profile.IsRoot;
+
+        UpdateProfileUi();
+        StatusBarText.Text = CurrentModeText;
+
+        if (AdminAccess.SystemModulesEnabled(_sudoReady))
+        {
+            AppendLog(_profile.IsRoot
+                ? "[READY] Running as root: system modules and Btrfs snapshots are available."
+                : "[READY] Administrator access is active. Scan runs read-only until you confirm a cleanup.");
             return;
         }
 
-        StatusBarText.Text = "Mode: Audit / dry-run";
-        AppendLog("[READY] Administrator privileges available. Scan runs in read-only mode until you confirm a cleanup.");
+        AppendLog(
+            "[INFO] User-only mode: scanning user caches, browser data, development caches, " +
+            "the trash and large files owned by your user.");
+        AppendLog(
+            _sudoAvailable
+                ? "[INFO] Press 'Enable admin access' to include system caches and privileged modules."
+                : "[WARN] This user cannot use sudo. System modules stay disabled.");
     }
 
-    private async Task<bool> EnsureSudoAsync()
+    private string CurrentModeText => AdminAccess.ModeText(_sudoReady);
+
+    private async void OnEnableAdminClick(object? sender, RoutedEventArgs e)
     {
-        if (_sudoReady)
+        if (_isBusy || _sudoReady)
         {
-            return true;
+            return;
         }
 
-        AppendLog("[INFO] Requesting administrator privileges...");
-        _sudoReady = await AuthenticateAsync();
-        UpdateProfileUi();
-
-        if (!_sudoReady)
+        if (!_sudoAvailable)
         {
-            StatusBarText.Text = "Mode: Not authenticated";
-            return false;
+            await ShowMessageAsync(
+                "Administrator access unavailable",
+                "This user cannot run sudo, so system modules and Btrfs snapshots stay disabled. " +
+                "You can continue using user caches, browser data, development caches, the trash and large files.");
+            return;
         }
 
-        StatusBarText.Text = "Mode: Audit / dry-run";
-        AppendLog("[READY] Administrator privileges available.");
-        return true;
+        SetBusyState(true, "Mode: Requesting administrator access...");
+        try
+        {
+            AppendLog("[INFO] Requesting administrator privileges...");
+            bool authenticated = await AuthenticateAsync();
+            _sudoReady = authenticated;
+            UpdateProfileUi();
+
+            if (authenticated)
+            {
+                AppendLog(
+                    "[READY] Administrator access enabled. Press Scan to include system modules; " +
+                    "the Btrfs snapshots tab is now available.");
+            }
+            else
+            {
+                AppendLog("[INFO] Continuing in user-only mode. No system commands were run.");
+            }
+        }
+        finally
+        {
+            SetBusyState(false, CurrentModeText);
+        }
     }
 
     private async Task<bool> AuthenticateAsync()
@@ -202,17 +240,18 @@ public partial class MainWindow : Window
     {
         string privilegeLabel = _profile.IsRoot
             ? "Root"
-            : _sudoReady
-                ? "Sudo ready"
-                : "User (sudo)";
+            : AdminAccess.PrivilegeLabel(_sudoReady, _sudoAvailable);
 
         string managerLabel = _profile.HasPackageManager
             ? PackageManagerCatalog.GetDisplayName(_profile.PackageManager)
             : "none";
 
+        // Keep this line compact: the header also hosts the opt-in admin button
+        // and the Scan/Clean actions, so a long summary would overlap them at
+        // the minimum window width.
         SystemSummaryText.Text =
-            $"System: {_profile.DistroName} | FS: {_profile.FilesystemDetail} | " +
-            $"Packages: {managerLabel} | Privileges: {privilegeLabel}";
+            $"{_profile.DistroName} · {_profile.FilesystemSummary} · " +
+            $"{managerLabel} · {privilegeLabel}";
 
         string device = _profile.DeviceSummary;
         FilesystemDeviceText.Text = string.IsNullOrWhiteSpace(device) || device == "--"
@@ -222,7 +261,43 @@ public partial class MainWindow : Window
             ? $"subvol {subvolume}"
             : string.Empty;
 
+        UpdatePrivilegeUi();
         UpdateDiskUsageUi();
+    }
+
+    private void UpdatePrivilegeUi()
+    {
+        bool systemModules = AdminAccess.SystemModulesEnabled(_sudoReady);
+
+        EnableAdminButton.IsVisible = !_sudoReady && _sudoAvailable;
+        EnableAdminButton.IsEnabled = !_isBusy;
+
+        SnapshotsTab.IsEnabled = systemModules;
+        SnapshotsTab.Header = systemModules
+            ? "🗂 Btrfs snapshots"
+            : "🔒 Btrfs snapshots (admin)";
+        ToolTip.SetTip(
+            SnapshotsTab,
+            systemModules
+                ? null
+                : "Enable administrator access to read and delete Btrfs snapshots.");
+
+        if (!systemModules)
+        {
+            SnapshotSummaryText.Text = "Administrator access is required to read Btrfs snapshots.";
+            SnapshotQuotaHint.Text = "Enable administrator access from the header.";
+        }
+        else if (!_snapshotsLoaded)
+        {
+            SnapshotSummaryText.Text = "Open this tab to load snapshots.";
+            SnapshotQuotaHint.Text = "Load snapshots to check the quota state.";
+        }
+
+        DeleteSnapshotsButton.IsEnabled =
+            !_isBusy && systemModules &&
+            _snapshots.Any(snapshot => snapshot.IsSelected);
+        SnapshotQuotaToggle.IsEnabled =
+            !_isBusy && systemModules && _quotaMounts.Count > 0;
     }
 
     private void RefreshDiskUsage()
@@ -375,14 +450,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await EnsureSudoAsync())
-        {
-            return;
-        }
-
         // Results land on the cleanup tab, so show them even if the user
-        // started the scan from the snapshots tab.
-        MainTabs.SelectedIndex = 0;
+        // started the scan from another tab.
+        MainTabs.SelectedItem = CleanupTab;
         await ScanAsync();
     }
 
@@ -437,7 +507,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
         }
     }
 
@@ -460,14 +530,20 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await EnsureSudoAsync())
+        var selected = _allItems.Where(item => item.IsSelected).ToList();
+        if (selected.Count == 0)
         {
             return;
         }
 
-        var selected = _allItems.Where(item => item.IsSelected).ToList();
-        if (selected.Count == 0)
+        // User-only mode never runs a rooted action. This is a defensive check
+        // for stale selections; the scanner does not offer rooted items then.
+        if (!_sudoReady && selected.Any(item => item.RequiresRoot))
         {
+            await ShowMessageAsync(
+                "Administrator access required",
+                "Some selected items need administrator access. Enable admin access from the header, " +
+                "then scan again. User-owned items were left untouched.");
             return;
         }
 
@@ -613,7 +689,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
         }
     }
 
@@ -629,8 +705,8 @@ public partial class MainWindow : Window
         }
 
         // The header actions belong to the cleanup tab; hide their effect on
-        // the snapshots tab to avoid acting on rows the user cannot see.
-        if (tabs.SelectedIndex == 0)
+        // other tabs to avoid acting on rows the user cannot see.
+        if (tabs.SelectedItem == CleanupTab)
         {
             UpdateSelectionCounters();
         }
@@ -639,11 +715,11 @@ public partial class MainWindow : Window
             CleanButton.IsEnabled = false;
         }
 
-        if (!_snapshotsLoaded && tabs.SelectedIndex == 1)
+        if (!_snapshotsLoaded && tabs.SelectedItem == SnapshotsTab)
         {
             await LoadSnapshotsAsync();
         }
-        else if (!_largeFilesLoaded && tabs.SelectedIndex == 2)
+        else if (!_largeFilesLoaded && tabs.SelectedItem == LargeFilesTab)
         {
             await LoadLargeFilesAsync();
         }
@@ -661,10 +737,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await EnsureSudoAsync())
+        if (!_sudoReady)
         {
-            SnapshotSummaryText.Text = "Administrator privileges are required to read Btrfs snapshots.";
-            SnapshotQuotaHint.Text = "Administrator privileges are required to read the quota state.";
+            SnapshotSummaryText.Text = "Administrator access is required to read Btrfs snapshots.";
+            SnapshotQuotaHint.Text = "Enable administrator access from the header.";
             SnapshotQuotaToggle.IsEnabled = false;
             return;
         }
@@ -713,7 +789,7 @@ public partial class MainWindow : Window
         finally
         {
             _snapshotsLoading = false;
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
         }
     }
 
@@ -801,9 +877,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await EnsureSudoAsync())
+        if (!_sudoReady)
         {
             SyncQuotaToggle();
+            await ShowMessageAsync(
+                "Administrator access required",
+                "Enable administrator access from the header to change Btrfs quota state.");
             return;
         }
 
@@ -878,7 +957,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
             SyncQuotaToggle();
         }
 
@@ -933,8 +1012,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await EnsureSudoAsync())
+        if (!_sudoReady)
         {
+            await ShowMessageAsync(
+                "Administrator access required",
+                "Enable administrator access from the header to delete Btrfs snapshots.");
             return;
         }
 
@@ -1023,7 +1105,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
         }
     }
 
@@ -1357,7 +1439,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            SetBusyState(false, _sudoReady ? "Mode: Audit / dry-run" : "Mode: Not authenticated");
+            SetBusyState(false, CurrentModeText);
         }
     }
 
@@ -1843,8 +1925,13 @@ public partial class MainWindow : Window
 
         SelectedSummaryText.Text = $"{formattedBytes} ({selected.Count} of {_allItems.Count} {Plural(_allItems.Count, "item", "items")})";
         CleanButton.Content = $"Clean Selected ({formattedBytes})";
-        CleanButton.IsEnabled = !_isBusy && _sudoReady && selected.Count > 0 && MainTabs?.SelectedIndex == 0;
+        CleanButton.IsEnabled = !_isBusy && CanCleanSelection(selected) &&
+                                MainTabs?.SelectedItem == CleanupTab;
     }
+
+    private bool CanCleanSelection(IReadOnlyCollection<ScanItem> selected) =>
+        selected.Count > 0 &&
+        (_sudoReady || selected.All(item => !item.RequiresRoot));
 
     private void SetBusyState(bool busy, string modeText)
     {
@@ -1858,12 +1945,12 @@ public partial class MainWindow : Window
             ScanGlow.Classes.Set("Pulse", !busy);
             SelectSafeButton.IsEnabled = !busy;
             UnselectAllButton.IsEnabled = !busy;
-            CleanButton.IsEnabled = !busy && _sudoReady && _allItems.Any(item => item.IsSelected)
-                                    && MainTabs.SelectedIndex == 0;
+            var selectedItems = _allItems.Where(item => item.IsSelected).ToList();
+            CleanButton.IsEnabled = !busy && CanCleanSelection(selectedItems) &&
+                                    MainTabs.SelectedItem == CleanupTab;
             SnapshotRefreshButton.IsEnabled = !busy;
             SnapshotSelectAllButton.IsEnabled = !busy;
             SnapshotUnselectAllButton.IsEnabled = !busy;
-            SnapshotQuotaToggle.IsEnabled = !busy && _sudoReady && _quotaMounts.Count > 0;
             LargeFileRefreshButton.IsEnabled = !busy;
             LargeFile1GBtn.IsEnabled = !busy;
             LargeFile5GBtn.IsEnabled = !busy;
@@ -1879,6 +1966,7 @@ public partial class MainWindow : Window
             MainTabs.IsEnabled = !busy;
 
             _isBusy = busy;
+            UpdatePrivilegeUi();
             UpdateSnapshotCounters();
             StatusBarText.Text = modeText;
         });

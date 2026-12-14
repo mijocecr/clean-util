@@ -1,10 +1,10 @@
 # CLEAN‑Util — Nota para continuar el desarrollo
 
-Fecha: 2026-12-12  
+Fecha: 2026-12-14  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 242 tests en Release (259 tras el bloqueo de
-gestores y el panel de disco) y release publicado con
-binario, `.pdb`, tarball, AppImage, `.zsync` y `SHA256SUMS`.
+`clean-util-bin 0.1.0-1`, 278 tests en Release (268 antes del modo usuario)
+y release publicado con binario, `.pdb`, tarball, AppImage, `.zsync` y
+`SHA256SUMS`.
 
 Esta nota no repite la arquitectura completa: para el contexto del proyecto,
 las decisiones de seguridad y el historial, ver
@@ -113,13 +113,23 @@ pasan en CI desde un checkout limpio.
 
 ### 3. Modo GUI sin privilegios (solo usuario)
 
-**Por qué:** la CLI ya tiene `--no-sudo`, pero la GUI está pensada para exigir
+**Estado: implementado.** `App.axaml.cs` abre siempre `MainWindow`; ya no existe
+`SudoRequiredWindow`. Al arrancar no se pide contraseña: se detecta si `sudo`
+está disponible, la barra de estado muestra `Mode: User only` y el botón
+`Enable admin access` solicita la contraseña solo cuando el usuario lo decide.
+Si la autenticación se cancela o falla, la ventana sigue en modo usuario.
+`CleanupScanner.ScanAsync` recibe `canUseRoot: false`, los módulos de sistema
+se omiten con su motivo en el log y la pestaña de snapshots queda bloqueada
+hasta habilitar el acceso. Tests nuevos: `AdminAccessTests` y
+`UserModeUiTests`. La CLI mantiene `--no-sudo` como antes.
+
+**Por qué:** la CLI ya tiene `--no-sudo`, pero la GUI estaba pensada para exigir
 sudo al arrancar. Si el usuario cancela o no pertenece al grupo `sudo`, la
-ventana principal queda bloqueada y no puede limpiar ni siquiera sus propias
-cachés. Eso contradice el funcionamiento seguro por defecto y la experiencia
+ventana principal quedaba bloqueada y no podía limpiar ni siquiera sus propias
+cachés. Eso contradecía el funcionamiento seguro por defecto y la experiencia
 de la suite.
 
-**Qué hacer:**
+**Qué hacer (referencia histórica):**
 
 - Permitir abrir `MainWindow` con `_sudoReady = false` y un estado explícito
   `Mode: User only`.
@@ -305,7 +315,7 @@ sin comandos adicionales.
 
 1. ~~Lock de gestores de paquetes + tests unitarios.~~ (hecho)
 2. Proyecto de tests de integración y job de CI.
-3. Modo GUI solo usuario.
+3. ~~Modo GUI solo usuario.~~ (hecho)
 4. Configuración persistente y exclusiones.
 5. `doctor`.
 6. Endurecer ejecutor y timeouts.
