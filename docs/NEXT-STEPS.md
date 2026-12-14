@@ -2,9 +2,9 @@
 
 Fecha: 2026-12-14  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 278 tests en Release (268 antes del modo usuario)
-y release publicado con binario, `.pdb`, tarball, AppImage, `.zsync` y
-`SHA256SUMS`.
+`clean-util-bin 0.1.0-1`, 301 tests en Release (278 unitarios + 23 de
+integración) y release publicado con binario, `.pdb`, tarball, AppImage,
+`.zsync` y `SHA256SUMS`.
 
 Esta nota no repite la arquitectura completa: para el contexto del proyecto,
 las decisiones de seguridad y el historial, ver
@@ -72,12 +72,33 @@ La salida JSON incluye el motivo.
 
 ### 2. Tests de integración de las acciones destructivas
 
-**Por qué:** los 268 tests actuales son principalmente unitarios. Cubren
-parsing, catálogos y cálculos, pero no garantizan que una acción real borre
-solo lo permitido, que los comandos exactos sean los esperados ni que los
-motores externos respeten las reglas de seguridad.
+**Estado: implementado.** Nuevo proyecto
+`tests/CLEAN-Util.IntegrationTests` (23 tests, serializado porque modifica
+`PATH`, `HOME` y `XDG_*`). Usa `TestSandbox` para crear un árbol temporal con
+binarios falsos (`sudo`, `snap`, `docker`, `flatpak`, `snapper`, `btrfs`) y un
+`sudo` falso que nunca eleva privilegios. Cubre:
 
-**Qué hacer:**
+- borrado real de entradas ocultas y anidadas conservando el directorio;
+- symlinks que no se siguen y rutas inseguras que se rechazan;
+- el comando exacto capturado por el escaneo;
+- Snap solo con revisiones `disabled`;
+- Docker solo con estados parados, imágenes `dangling` y volúmenes anónimos;
+- Flatpak solo con runtimes sin uso y sin pins, sin ejecutar `uninstall`;
+- borrado Snapper/Btrfs exacto y rechazo de rutas fuera de `.snapshots`;
+- filtrado de snapshots activos/default de Snapper;
+- cancelación de un proceso hijo sin dejar huérfanos;
+- un fallo no impide procesar el ítem siguiente.
+
+`.github/workflows/ci.yml` ejecuta unitarios e integración en pasos separados
+sobre `ubuntu-latest`, sin root ni red. La comprobación con loop devices y la
+instalación en VM quedan documentadas en `docs/MANUAL-TESTS.md`.
+
+**Por qué:** la mayoría de los tests son unitarios. Cubren parsing, catálogos y
+cálculos, pero no garantizaban que una acción real borrase solo lo permitido,
+que los comandos exactos fuesen los esperados ni que los motores externos
+respetasen las reglas de seguridad.
+
+**Qué hacer (referencia histórica):**
 
 - Crear un proyecto `tests/CLEAN-Util.IntegrationTests` o scripts de
   integración equivalentes.
@@ -314,7 +335,7 @@ sin comandos adicionales.
 ## Orden recomendado de trabajo
 
 1. ~~Lock de gestores de paquetes + tests unitarios.~~ (hecho)
-2. Proyecto de tests de integración y job de CI.
+2. ~~Proyecto de tests de integración y job de CI.~~ (hecho)
 3. ~~Modo GUI solo usuario.~~ (hecho)
 4. Configuración persistente y exclusiones.
 5. `doctor`.

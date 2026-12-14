@@ -426,8 +426,7 @@ public static class SnapshotService
             string active = Field(row, IndexOf(header, "active"));
             string isDefault = Field(row, IndexOf(header, "default"));
 
-            if (string.Equals(active, "yes", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(isDefault, "yes", StringComparison.OrdinalIgnoreCase))
+            if (IsActiveOrDefaultSnapshot(active, isDefault))
             {
                 progress.Report(
                     $"[INFO] Skipping active/default Snapper snapshot #{number}.");
@@ -705,6 +704,14 @@ public static class SnapshotService
             return string.Empty;
         }
     }
+
+    /// <summary>
+    /// Active and default Snapper snapshots are the ones a rollback targets;
+    /// they must never be offered for deletion.
+    /// </summary>
+    internal static bool IsActiveOrDefaultSnapshot(string active, string isDefault) =>
+        string.Equals(active, "yes", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(isDefault, "yes", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Parses the output of `btrfs quota status`. Quotas are disabled by

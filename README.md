@@ -167,6 +167,11 @@ dotnet build CLEAN-Util.sln
 dotnet test CLEAN-Util.sln
 ```
 
+`tests/CLEAN-Util.IntegrationTests` exercises destructive actions against
+temporary fixtures and fake CLIs; it never needs root, network or host caches.
+Manual Btrfs loop-device and VM checks are documented in
+[`docs/MANUAL-TESTS.md`](docs/MANUAL-TESTS.md).
+
 Run the GUI:
 
 ```bash
