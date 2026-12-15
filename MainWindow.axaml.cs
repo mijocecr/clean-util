@@ -458,6 +458,107 @@ public partial class MainWindow : Window
         ApplySettingsToLargeFileFilter();
     }
 
+    private async Task<SystemProfile> GetProfileAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_profile.PrettyName) || _profile.PrettyName == "Unknown distribution")
+        {
+            try { _profile = await OsDetector.GetProfileAsync(); } catch { }
+        }
+        return _profile;
+    }
+
+    private async void OnDiagnosticsClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var loading = LoadingService.Show("Collecting diagnostics...", this);
+            var profile = await GetProfileAsync();
+            // Run off the UI thread: sudo/engine probes are synchronous and can
+            // take several seconds (timeouts), which would freeze the window.
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var snapshot = await Task.Run(() => DoctorReport.CollectAsync(profile, cts.Token), cts.Token);
+            var text = DoctorReport.ToText(snapshot);
+            var json = DoctorReport.ToJson(snapshot);
+
+            var dialog = new Window
+            {
+                Title = "Diagnostics",
+                Width = 860,
+                Height = 680,
+                MinWidth = 700,
+                MinHeight = 480,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+
+            var box = new TextBox
+            {
+                Text = text,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
+                FontFamily = new Avalonia.Media.FontFamily("monospace"),
+                Margin = new Thickness(12)
+            };
+
+            var copyText = new Button { Content = "Copy text" };
+            var copyJson = new Button { Content = "Copy JSON" };
+            var close = new Button { Content = "Close", IsDefault = true };
+            var status = new TextBlock
+            {
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Foreground = this.TryFindResource("AppMutedForegroundBrush", out var brush)
+                    ? (Avalonia.Media.IBrush)brush!
+                    : Avalonia.Media.Brushes.Gray
+            };
+
+            copyText.Click += async (_, _) =>
+            {
+                if (Clipboard is not null)
+                {
+                    await Clipboard.SetTextAsync(text);
+                    status.Text = "Copied text to clipboard.";
+                }
+            };
+            copyJson.Click += async (_, _) =>
+            {
+                if (Clipboard is not null)
+                {
+                    await Clipboard.SetTextAsync(json);
+                    status.Text = "Copied JSON to clipboard.";
+                }
+            };
+            close.Click += (_, _) => dialog.Close();
+
+            var buttons = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Thickness(12, 0, 12, 12)
+            };
+            buttons.Children.Add(copyText);
+            buttons.Children.Add(copyJson);
+            buttons.Children.Add(close);
+            buttons.Children.Add(status);
+
+            var root = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            root.Children.Add(buttons);
+            root.Children.Add(new ScrollViewer { Content = box });
+            dialog.Content = root;
+
+            await dialog.ShowDialog(this);
+        }
+        catch (OperationCanceledException)
+        {
+            await ShowMessageAsync("Diagnostics", "Diagnostics timed out. Try 'CLEAN-Util doctor' in a terminal to see partial output.");
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageAsync("Diagnostics", $"Could not collect diagnostics: {ex.Message}");
+        }
+    }
+
     private async void OnSettingsClick(object? sender, RoutedEventArgs e)
     {
         if (_isBusy)

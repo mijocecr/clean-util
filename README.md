@@ -190,6 +190,8 @@ dotnet run --project CLEAN-Util.csproj -- clean --yes
 dotnet run --project CLEAN-Util.csproj -- clean --id pip-cache --yes
 dotnet run --project CLEAN-Util.csproj -- config
 dotnet run --project CLEAN-Util.csproj -- config --exclude-id pip-cache
+dotnet run --project CLEAN-Util.csproj -- doctor
+dotnet run --project CLEAN-Util.csproj -- doctor --json
 ```
 
 `scan` is read-only and prints the stable ID, size, risk, target and details of

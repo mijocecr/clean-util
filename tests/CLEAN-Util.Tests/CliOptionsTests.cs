@@ -361,6 +361,34 @@ public class CliOptionsTests
         Assert.Empty(selection.Selected);
     }
 
+
+    [Fact]
+    public void Parse_DoctorCommand()
+    {
+        var result = CliOptions.Parse(["doctor"]);
+
+        Assert.True(result.Success);
+        Assert.Equal(CliCommand.Doctor, result.Options!.Command);
+    }
+
+    [Fact]
+    public void Parse_DoctorJson()
+    {
+        var result = CliOptions.Parse(["doctor", "--json"]);
+
+        Assert.True(result.Success);
+        Assert.Equal(CliCommand.Doctor, result.Options!.Command);
+        Assert.True(result.Options.Json);
+    }
+
+    [Fact]
+    public void Parse_DoctorRejectsScanFilters()
+    {
+        var result = CliOptions.Parse(["doctor", "--safe"]);
+
+        Assert.False(result.Success);
+        Assert.Contains("doctor", result.Error!, StringComparison.OrdinalIgnoreCase);
+    }
     private static IReadOnlyList<string> Ids(IEnumerable<ScanItem> items)
     {
         var result = new List<string>();

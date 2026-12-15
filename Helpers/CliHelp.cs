@@ -22,6 +22,10 @@ public static class CliHelp
                 PrintConfig(writer);
                 break;
 
+            case CliCommand.Doctor:
+                PrintDoctor(writer);
+                break;
+
             default:
                 PrintGeneral(writer);
                 break;
@@ -40,11 +44,12 @@ Commands:
   scan          Scan the system and list cleanup candidates (default)
   clean         Clean selected candidates after confirmation
   config        Show or edit persistent preferences and exclusions
+  doctor        Show read-only diagnostics (no cleanup, no password)
   help          Show this help or the help for a command
   version       Print the version
 
-Run 'CLEAN-Util help scan', 'CLEAN-Util clean --help' or
-'CLEAN-Util config --help' for command details.
+Run 'CLEAN-Util help scan', 'CLEAN-Util clean --help',
+'CLEAN-Util config --help' or 'CLEAN-Util doctor --help' for command details.
 
 Common options:
   -h, --help              Show help
@@ -179,6 +184,28 @@ Options:
 
 Edit options only apply to the config command. Use --no-config on scan/clean
 for a reproducible run that ignores the saved file.
+""");
+    }
+
+    private static void PrintDoctor(TextWriter writer)
+    {
+        writer.WriteLine("""
+Usage:
+  CLEAN-Util doctor [--json]
+
+Show read-only diagnostics useful for support and bug reports. It does not
+clean anything, does not ask for a password, and does not measure cache sizes
+with du.
+
+Options:
+  -j, --json          Print a stable JSON report (suitable for attaching to an issue)
+      --no-color      Disable color in the human-readable report
+  -q, --quiet         Suppress section headers (keep the report body)
+  -h, --help          Show this help
+
+Examples:
+  CLEAN-Util doctor
+  CLEAN-Util doctor --json
 """);
     }
 }

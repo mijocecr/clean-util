@@ -69,6 +69,11 @@ public static class CliApp
             return RunConfig(options);
         }
 
+        if (options.Command == CliCommand.Doctor)
+        {
+            return await RunDoctorAsync(options);
+        }
+
         options = ApplySettings(options);
         var output = new CliOutput(options);
 
@@ -557,6 +562,30 @@ public static class CliApp
 
         Console.WriteLine();
         return password;
+    }
+
+    private static async Task<int> RunDoctorAsync(CliOptions options)
+    {
+        var output = new CliOutput(options);
+        try
+        {
+            var snapshot = await DoctorReport.CollectAsync();
+            if (options.Json)
+            {
+                output.Result(DoctorReport.ToJson(snapshot));
+            }
+            else
+            {
+                output.Result(DoctorReport.ToText(snapshot));
+            }
+
+            return ExitSuccess;
+        }
+        catch (Exception ex)
+        {
+            output.Error($"doctor failed: {ex.Message}");
+            return ExitFailure;
+        }
     }
 
     private static void WriteHeader(

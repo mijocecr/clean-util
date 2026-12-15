@@ -12,7 +12,8 @@ public enum CliCommand
     Version,
     Scan,
     Clean,
-    Config
+    Config,
+    Doctor
 }
 
 /// <summary>Parsed command-line options. Parsing is pure so it can be tested.</summary>
@@ -192,6 +193,16 @@ public sealed record CliOptions
                                 CliCommand.Config, ref command, out string? configError))
                         {
                             return CliParseResult.Invalid(configError!);
+                        }
+
+                        break;
+
+                    case "doctor":
+                    case "diagnostics":
+                        if (!TrySetCommand(
+                                CliCommand.Doctor, ref command, out string? doctorError))
+                        {
+                            return CliParseResult.Invalid(doctorError!);
                         }
 
                         break;
@@ -515,7 +526,7 @@ public sealed record CliOptions
             return CliParseResult.Ok(new CliOptions
             {
                 Command = CliCommand.Help,
-                HelpTopic = command is CliCommand.Scan or CliCommand.Clean or CliCommand.Config
+                HelpTopic = command is CliCommand.Scan or CliCommand.Clean or CliCommand.Config or CliCommand.Doctor
                     ? command
                     : helpTopic,
                 ShowHelp = true
@@ -546,6 +557,23 @@ public sealed record CliOptions
         {
             return CliParseResult.Invalid(
                 "Option --no-config cannot be combined with the config command.");
+        }
+
+        bool filtersUsed =
+            risksExplicit ||
+            dryRun ||
+            assumeYes ||
+            noSudo ||
+            categories.Count > 0 ||
+            ids.Count > 0 ||
+            excludes.Count > 0 ||
+            minBytes > 0 ||
+            limit is not null;
+        if (finalCommand == CliCommand.Doctor && filtersUsed)
+        {
+            return CliParseResult.Invalid(
+                "The doctor command does not support scan/clean filters. " +
+                "Use 'CLEAN-Util doctor [--json]' to print diagnostics.");
         }
 
         IReadOnlySet<RiskLevel> finalRisks;

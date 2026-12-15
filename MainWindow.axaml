@@ -152,26 +152,12 @@
       <DockPanel>
         <!-- Action buttons on the right -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <!-- Persistent preferences: exclusions, default risk and the
-               large-file threshold. Icon-only so the header still fits at
-               the minimum window width. -->
-          <Button x:Name="SettingsButton" Classes="ToolbarBtn"
-                  Content="⚙"
-                  Padding="10,5" FontSize="14"
-                  VerticalAlignment="Center"
-                  Click="OnSettingsClick"
-                  ToolTip.Tip="Settings: persistent exclusions, default risk and the large-file threshold"/>
-
-          <!-- Opt-in elevation. The window starts in user-only mode so no
-               password is requested just by opening it. -->
-          <Button x:Name="EnableAdminButton" Classes="ToolbarBtn"
-                  Content="🔓 Enable admin access"
+          <Button x:Name="DiagnosticsButton" Classes="ToolbarBtn"
+                  Content="Diagnostics"
                   Padding="10,5" FontSize="12"
-                  IsVisible="False"
                   VerticalAlignment="Center"
-                  Click="OnEnableAdminClick"
-                  ToolTip.Tip="Include system caches, Snap, containers, system Flatpak and Btrfs snapshots. Your password is requested only after you click this button."/>
-
+                  Click="OnDiagnosticsClick"
+                  ToolTip.Tip="Show read-only system diagnostics. Nothing is cleaned or changed."/>
           <!-- Scan mirrors the measured width of Clean Selected, whose label
                changes with the selected size. MinWidth avoids a zero-width
                first frame before the binding resolves. -->
@@ -191,9 +177,18 @@
 
         <!-- Title and system profile on the left -->
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Background="{DynamicResource AppSurfaceAltBrush}" CornerRadius="6" Width="38" Height="38">
-            <TextBlock Text="🧹" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
+          <!-- Persistent preferences: exclusions, default risk and the
+               large-file threshold. Replaces the decorative header icon. -->
+          <Button x:Name="SettingsButton" Classes="ToolbarBtn"
+                  Content="⚙"
+                  Width="38" Height="38"
+                  Padding="0"
+                  FontSize="18"
+                  VerticalAlignment="Center"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  Click="OnSettingsClick"
+                  ToolTip.Tip="Settings: persistent exclusions, default risk and the large-file threshold"/>
           <StackPanel Spacing="2">
             <TextBlock Text="Linux system cleanup"
                        FontSize="26" FontWeight="Bold"
@@ -219,6 +214,16 @@
           <TextBlock Text="Recoverable space:" FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
           <TextBlock x:Name="TotalRecoverableText" Text="0 B" FontSize="18" FontWeight="Bold"
                      Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+          <!-- Opt-in elevation. The window starts in user-only mode so no
+               password is requested just by opening it. -->
+          <Button x:Name="EnableAdminButton" Classes="ToolbarBtn"
+                  Content="🔓 Enable admin access"
+                  Padding="10,5" FontSize="12"
+                  IsVisible="False"
+                  HorizontalAlignment="Center"
+                  Margin="0,4,0,0"
+                  Click="OnEnableAdminClick"
+                  ToolTip.Tip="Include system caches, Snap, containers, system Flatpak and Btrfs snapshots. Your password is requested only after you click this button."/>
         </StackPanel>
       </Border>
 
