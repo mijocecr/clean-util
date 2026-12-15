@@ -471,12 +471,16 @@ public partial class MainWindow : Window
     {
         try
         {
-            using var loading = LoadingService.Show("Collecting diagnostics...", this);
-            var profile = await GetProfileAsync();
-            // Run off the UI thread: sudo/engine probes are synchronous and can
-            // take several seconds (timeouts), which would freeze the window.
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var snapshot = await Task.Run(() => DoctorReport.CollectAsync(profile, cts.Token), cts.Token);
+            DoctorSnapshot snapshot;
+            {
+                using var loading = LoadingService.Show("Collecting diagnostics...", this);
+                var profile = await GetProfileAsync();
+                // Run off the UI thread: sudo/engine probes are synchronous and can
+                // take several seconds (timeouts), which would freeze the window.
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                snapshot = await Task.Run(() => DoctorReport.CollectAsync(profile, cts.Token), cts.Token);
+            }
+
             var text = DoctorReport.ToText(snapshot);
             var json = DoctorReport.ToJson(snapshot);
 
