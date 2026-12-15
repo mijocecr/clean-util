@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-14  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 325 tests en Release (298 unitarios + 27 de
+`clean-util-bin 0.1.0-1`, 330 tests en Release (303 unitarios + 27 de
 integración) y release publicado con binario, `.pdb`, tarball, AppImage,
 `.zsync` y `SHA256SUMS`.
 

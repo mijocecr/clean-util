@@ -15,7 +15,7 @@ risk levels and a dry-run mode by default.
 
 ## Status
 
-Early development (`v0.1.0`). The project currently includes:
+Early development (`v0.1.1`). The project currently includes:
 
 - Avalonia 11 desktop shell with a system profile dashboard.
 - The Scan action is highlighted with a tinted accent style and a soft pulsing
