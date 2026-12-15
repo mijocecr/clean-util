@@ -281,7 +281,7 @@ to a GitHub release with the same tag.
   every user-level feature available.
 - Scanning user paths never runs as root; only system caches and snapshots are
   measured or changed with sudo.
-- Elevation uses `sudo` only, exactly like the other `*-util` tools.
+- Elevation uses only `sudo` for administrative actions.
 - Every destructive action shows the exact paths and sizes before it runs, and
   the audit console records the exact command and its output.
 - Both the GUI and the CLI require explicit confirmation before destructive
