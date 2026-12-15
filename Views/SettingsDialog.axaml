@@ -1,0 +1,169 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:media="using:Avalonia.Media"
+        x:Class="CLEAN_Util.Views.SettingsDialog"
+        Width="640" Height="620"
+        MinWidth="520" MinHeight="480"
+        Title="Settings"
+        Icon="/Assets/clean-util.png"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}"
+        Foreground="{DynamicResource AppForegroundBrush}"
+        KeyDown="OnWindowKeyDown">
+
+    <!-- Same compact layout as the rest of the *-util suite. -->
+    <Border Margin="6"
+            Padding="14"
+            CornerRadius="10"
+            Background="{DynamicResource AppSurfaceAltBrush}"
+            BorderBrush="{DynamicResource AppBorderBrush}"
+            BorderThickness="2">
+
+        <Border.Effect>
+            <media:DropShadowEffect BlurRadius="14"
+                                    Color="#000000"
+                                    Opacity="0.33"/>
+        </Border.Effect>
+
+        <DockPanel LastChildFill="True">
+
+            <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,14,0,0">
+                <TextBlock x:Name="ErrorText"
+                           Text=""
+                           IsVisible="False"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource AppDangerBrush}"
+                           FontSize="13"/>
+
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Spacing="10">
+                    <Button Content="Cancel"
+                            Width="100"
+                            HorizontalContentAlignment="Center"
+                            Click="OnCancel"/>
+                    <Button Content="Save settings"
+                            Width="130"
+                            HorizontalContentAlignment="Center"
+                            Classes="PrimaryBtn"
+                            Click="OnSave"/>
+                </StackPanel>
+            </StackPanel>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="14">
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Settings"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                        <TextBlock Text="Preferences are applied to scans and cleanups. Saved exclusions add to any per-run --exclude and never store passwords or sudo paths."
+                                   TextWrapping="Wrap"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                    </StackPanel>
+
+                    <Border Background="{DynamicResource AppConsoleBackgroundBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,7">
+                        <SelectableTextBlock x:Name="SettingsPathText"
+                                             Text=""
+                                             FontFamily="JetBrains Mono, monospace"
+                                             FontSize="11"
+                                             TextWrapping="Wrap"
+                                             Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                    </Border>
+
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="Excluded IDs"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                        <TextBlock Text="One ID per line. Exact IDs, prefixes such as pip-cache or patterns such as podman-* are accepted."
+                                   TextWrapping="Wrap"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBox x:Name="ExcludedIdsBox"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 Height="100"
+                                 CornerRadius="6"
+                                 Background="{DynamicResource AppConsoleBackgroundBrush}"
+                                 BorderBrush="{DynamicResource AppBorderBrush}"
+                                 Foreground="{DynamicResource AppForegroundBrush}"
+                                 FontFamily="JetBrains Mono, monospace"
+                                 FontSize="12"
+                                 Padding="8,6"/>
+                    </StackPanel>
+
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="Excluded categories"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                        <TextBlock Text="One substring per line, for example Browser or Development."
+                                   TextWrapping="Wrap"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBox x:Name="ExcludedCategoriesBox"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 Height="72"
+                                 CornerRadius="6"
+                                 Background="{DynamicResource AppConsoleBackgroundBrush}"
+                                 BorderBrush="{DynamicResource AppBorderBrush}"
+                                 Foreground="{DynamicResource AppForegroundBrush}"
+                                 FontFamily="JetBrains Mono, monospace"
+                                 FontSize="12"
+                                 Padding="8,6"/>
+                    </StackPanel>
+
+                    <!-- Risk and threshold share one row so the dialog keeps
+                         every control visible at 620 px without scrolling. -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                        <StackPanel Grid.Column="0" Spacing="5">
+                            <TextBlock Text="Default risk"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                            <TextBlock Text="Items at or below this level are selected after a scan; safe is recommended. All items stay visible and can be selected manually."
+                                       TextWrapping="Wrap"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <RadioButton x:Name="SafeRiskRadio" Content="Safe" GroupName="DefaultRisk"/>
+                                <RadioButton x:Name="ModerateRiskRadio" Content="Moderate" GroupName="DefaultRisk"/>
+                                <RadioButton x:Name="AdvancedRiskRadio" Content="Advanced" GroupName="DefaultRisk"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock Text="Large-file threshold"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                            <TextBlock Text="Initial minimum size for the read-only Large files view."
+                                       TextWrapping="Wrap"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <NumericUpDown x:Name="ThresholdBox"
+                                               Width="120"
+                                               Minimum="0.1"
+                                               Maximum="1024"
+                                               Increment="0.5"
+                                               FormatString="0.##"
+                                               Value="5"
+                                               CornerRadius="6"/>
+                                <TextBlock Text="GiB"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

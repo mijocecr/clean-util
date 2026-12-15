@@ -152,6 +152,16 @@
       <DockPanel>
         <!-- Action buttons on the right -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <!-- Persistent preferences: exclusions, default risk and the
+               large-file threshold. Icon-only so the header still fits at
+               the minimum window width. -->
+          <Button x:Name="SettingsButton" Classes="ToolbarBtn"
+                  Content="⚙"
+                  Padding="10,5" FontSize="14"
+                  VerticalAlignment="Center"
+                  Click="OnSettingsClick"
+                  ToolTip.Tip="Settings: persistent exclusions, default risk and the large-file threshold"/>
+
           <!-- Opt-in elevation. The window starts in user-only mode so no
                password is requested just by opening it. -->
           <Button x:Name="EnableAdminButton" Classes="ToolbarBtn"

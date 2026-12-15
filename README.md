@@ -188,6 +188,8 @@ dotnet run --project CLEAN-Util.csproj -- scan --risk safe --min-size 500MB
 dotnet run --project CLEAN-Util.csproj -- clean --dry-run
 dotnet run --project CLEAN-Util.csproj -- clean --yes
 dotnet run --project CLEAN-Util.csproj -- clean --id pip-cache --yes
+dotnet run --project CLEAN-Util.csproj -- config
+dotnet run --project CLEAN-Util.csproj -- config --exclude-id pip-cache
 ```
 
 `scan` is read-only and prints the stable ID, size, risk, target and details of
@@ -214,6 +216,27 @@ Selection options for both commands:
 | `--quiet` | Hide progress and informational messages |
 | `--no-color` | Disable ANSI colors |
 | `--no-sudo` | Never ask for sudo; use user paths only |
+| `--no-config` | Ignore the saved settings and exclusions |
+
+### Persistent settings
+
+`config` shows or edits `$XDG_CONFIG_HOME/clean-util/settings.json`
+(`~/.config/clean-util/settings.json`). The GUI exposes the same values from
+the `⚙ Settings` button: excluded IDs and categories, default risk and the
+large-file threshold. The file is written atomically with mode `0600`, never
+contains passwords or sudo paths, and is ignored with a warning when it is
+corrupt, from an unknown schema version or readable by other users.
+
+```bash
+CLEAN-Util config
+CLEAN-Util config --exclude-id 'pip-cache,podman-*' --exclude-category Browser
+CLEAN-Util config --default-risk moderate --large-file-threshold 10GB
+CLEAN-Util config --reset
+CLEAN-Util scan --no-config
+```
+
+Saved exclusions add to a per-run `--exclude` and are applied again before a
+cleanup, so an excluded item cannot run from a stale selection.
 
 In JSON mode only the report is written to stdout; progress, the destructive
 plan and prompts go to stderr. Exit codes are `0` success, `1` runtime failure,

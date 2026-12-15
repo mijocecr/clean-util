@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-14  
 Estado de partida: `v0.1.0`, tag `clean-util_v0.1.0`, paquete AUR
-`clean-util-bin 0.1.0-1`, 301 tests en Release (278 unitarios + 23 de
+`clean-util-bin 0.1.0-1`, 325 tests en Release (298 unitarios + 27 de
 integración) y release publicado con binario, `.pdb`, tarball, AppImage,
 `.zsync` y `SHA256SUMS`.
 
@@ -180,6 +180,27 @@ de sistema aparecen deshabilitados con un motivo claro.
 
 ### 4. Configuración persistente y exclusiones
 
+**Estado: implementado.** `Models/CleanUtilSettings.cs` y
+`Helpers/SettingsStore.cs` gestionan
+`$XDG_CONFIG_HOME/clean-util/settings.json` (o `~/.config/...`). La carga
+ignora con warning los JSON corruptos, las versiones desconocidas y los
+archivos con permisos distintos de `0600`. El guardado es atómico (`tmp` +
+rename) y crea el archivo con `0600`; el esquema solo contiene
+`excludedIds`, `excludedCategories`, `defaultRisk` y
+`largeFileThresholdBytes`, nunca contraseñas, tokens ni rutas de sudo.
+
+- La GUI añade un botón `⚙ Settings` con editor de IDs/categorías, riesgo por
+  defecto y umbral de archivos grandes.
+- La CLI añade `config` (`--exclude-id`, `--exclude-category`,
+  `--default-risk`, `--large-file-threshold`, `--reset`, `--json`).
+- `--exclude` sigue siendo por invocación y se suma a las exclusiones
+  persistentes; `--no-config` las ignora para diagnósticos.
+- Las exclusiones se aplican al escanear y otra vez antes de ejecutar, así que
+  un ítem excluido no puede colarse en una selección ya construida.
+- Tests: lectura/escritura, `0600`, ausencia de `.tmp`, JSON inválido,
+  versión desconocida, permisos inseguros, normalización, secretos ausentes y
+  el comando `config` de extremo a extremo con `XDG_CONFIG_HOME` temporal.
+
 **Por qué:** `--exclude` solo existe por invocación. En la GUI no hay forma de
 decir “no me propongas nunca esta caché”, y el usuario tiene que volver a
 excluirla en cada escaneo. También falta un lugar estable para preferencias
@@ -337,7 +358,7 @@ sin comandos adicionales.
 1. ~~Lock de gestores de paquetes + tests unitarios.~~ (hecho)
 2. ~~Proyecto de tests de integración y job de CI.~~ (hecho)
 3. ~~Modo GUI solo usuario.~~ (hecho)
-4. Configuración persistente y exclusiones.
+4. ~~Configuración persistente y exclusiones.~~ (hecho)
 5. `doctor`.
 6. Endurecer ejecutor y timeouts.
 7. Automatizar release/AUR.

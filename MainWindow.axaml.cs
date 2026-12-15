@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _diskUsageTimer;
     private bool _sudoAvailable;
     private bool _sudoReady;
+    private CleanUtilSettings _settings = new();
 
     public MainWindow()
     {
@@ -102,6 +103,8 @@ public partial class MainWindow : Window
 
     private async Task InitializeAsync()
     {
+        LoadSettings();
+
         AppendLog("[INFO] Detecting system profile and mount points...");
         try
         {
@@ -442,6 +445,95 @@ public partial class MainWindow : Window
         await dialog.ShowDialog(this);
     }
 
+    /// <summary>
+    /// Loads the per-user settings once at startup. A corrupt or insecure file
+    /// is ignored with a visible warning; the window keeps working with
+    /// defaults instead of failing to open.
+    /// </summary>
+    private void LoadSettings()
+    {
+        _settings = SettingsStore.Load(
+            warning: warning => AppendLog($"[WARN] {warning}"));
+
+        ApplySettingsToLargeFileFilter();
+    }
+
+    private async void OnSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var edited = await SettingsDialog.PromptAsync(this, _settings);
+        if (edited is null)
+        {
+            return;
+        }
+
+        try
+        {
+            SettingsStore.Save(edited);
+            _settings = edited;
+            ApplySettingsToLargeFileFilter();
+            RemoveExcludedItems();
+            AppendLog($"[OK] Settings saved to {SettingsStore.DefaultPath}.");
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException)
+        {
+            AppendLog($"[ERROR] Could not save settings: {ex.Message}");
+            await ShowMessageAsync(
+                "Could not save settings",
+                $"The settings file could not be written.{Environment.NewLine}{ex.Message}");
+        }
+    }
+
+    private void ApplySettingsToLargeFileFilter()
+    {
+        const long oneGiB = 1024L * 1024 * 1024;
+
+        _largeFileThresholdBytes = _settings.LargeFileThresholdBytes;
+        _largeFileThresholdLabel = _largeFileThresholdBytes switch
+        {
+            oneGiB => "1 GB",
+            5 * oneGiB => "5 GB",
+            10 * oneGiB => "10 GB",
+            _ => FormatBytes(_largeFileThresholdBytes)
+        };
+
+        LargeFile1GBtn.IsChecked = _largeFileThresholdBytes == oneGiB;
+        LargeFile5GBtn.IsChecked = _largeFileThresholdBytes == 5 * oneGiB;
+        LargeFile10GBtn.IsChecked = _largeFileThresholdBytes == 10 * oneGiB;
+
+        RebuildLargeFileRows();
+    }
+
+    /// <summary>
+    /// Drops saved exclusions from the current scan. Called after a scan and
+    /// after editing settings, so an excluded item cannot stay selected.
+    /// </summary>
+    private void RemoveExcludedItems()
+    {
+        int removed = _allItems.RemoveAll(
+            item => SettingsStore.IsExcluded(_settings, item));
+
+        if (removed == 0)
+        {
+            return;
+        }
+
+        AppendLog(
+            $"[INFO] {ItemCount(removed)} hidden by saved exclusions " +
+            $"({SettingsStore.DefaultPath}).");
+
+        TotalRecoverableText.Text = FormatBytes(
+            _allItems.Sum(item => item.EstimatedBytes));
+        RebuildVisibleRows();
+        UpdateSelectionCounters();
+    }
+
     private async void OnScanButtonClick(object? sender, RoutedEventArgs e)
     {
         if (_isBusy)
@@ -474,14 +566,25 @@ public partial class MainWindow : Window
 
             token.ThrowIfCancellationRequested();
 
+            int hidden = found.RemoveAll(
+                item => SettingsStore.IsExcluded(_settings, item));
+
             _allItems.Clear();
             _allItems.AddRange(found);
 
-            // Safe items are selected by default; cleaning still requires an
-            // explicit confirmation.
+            // Only items at or below the configured risk are selected by
+            // default; cleaning still requires an explicit confirmation.
+            RiskLevel defaultRisk = _settings.DefaultRisk ?? RiskLevel.Safe;
             foreach (var item in _allItems)
             {
-                item.IsSelected = item.Risk == RiskLevel.Safe;
+                item.IsSelected = item.Risk <= defaultRisk;
+            }
+
+            if (hidden > 0)
+            {
+                AppendLog(
+                    $"[INFO] {ItemCount(hidden)} hidden by saved exclusions " +
+                    $"({SettingsStore.DefaultPath}).");
             }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -531,6 +634,27 @@ public partial class MainWindow : Window
         }
 
         var selected = _allItems.Where(item => item.IsSelected).ToList();
+
+        // Defense in depth: even a selection built before a settings change
+        // must never execute an item the user excluded.
+        var excludedSelection = selected
+            .Where(item => SettingsStore.IsExcluded(_settings, item))
+            .ToList();
+
+        if (excludedSelection.Count > 0)
+        {
+            foreach (var item in excludedSelection)
+            {
+                item.IsSelected = false;
+                AppendLog(
+                    $"[SKIP] {item.Category}: saved exclusion " +
+                    $"(ID {item.Id}). Nothing was run.");
+            }
+
+            selected.RemoveAll(item => SettingsStore.IsExcluded(_settings, item));
+            UpdateSelectionCounters();
+        }
+
         if (selected.Count == 0)
         {
             return;

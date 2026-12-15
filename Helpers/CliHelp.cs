@@ -18,6 +18,10 @@ public static class CliHelp
                 PrintClean(writer);
                 break;
 
+            case CliCommand.Config:
+                PrintConfig(writer);
+                break;
+
             default:
                 PrintGeneral(writer);
                 break;
@@ -35,10 +39,12 @@ Usage:
 Commands:
   scan          Scan the system and list cleanup candidates (default)
   clean         Clean selected candidates after confirmation
+  config        Show or edit persistent preferences and exclusions
   help          Show this help or the help for a command
   version       Print the version
 
-Run 'CLEAN-Util help scan' or 'CLEAN-Util clean --help' for command details.
+Run 'CLEAN-Util help scan', 'CLEAN-Util clean --help' or
+'CLEAN-Util config --help' for command details.
 
 Common options:
   -h, --help              Show help
@@ -48,6 +54,7 @@ Common options:
       --no-color          Disable colored output
       --verbose           Show actions and paths in scan output
       --no-sudo           Never ask for sudo; use user paths only
+      --no-config         Ignore the saved settings and exclusions
       --min-size SIZE     Ignore items smaller than SIZE (for example 500MB)
   -r, --risk LIST         Comma-separated risks: safe, moderate, advanced, all
       --id LIST           Only IDs that match exactly, by prefix or with '*'
@@ -95,6 +102,7 @@ Options:
   --json                  Print the report as JSON
   --quiet                 Hide progress messages
   --no-sudo               Do not ask for sudo
+  --no-config             Ignore saved settings and exclusions
   --risk LIST             safe, moderate, advanced or all (default: all)
   --id LIST               Exact ID, ID prefix or pattern with '*'
   --category LIST         Substring match on the category
@@ -130,12 +138,47 @@ Options:
   --json                  Print the result as JSON
   --quiet                 Hide progress messages (the plan is still printed)
   --no-sudo               Clean user paths only; never ask for sudo
+  --no-config             Ignore saved settings and exclusions
   --risk LIST             safe, moderate, advanced or all (default: safe)
   --id LIST               Exact ID, ID prefix or pattern with '*'
   --category LIST         Substring match on the category
   --exclude LIST          Exclude matching IDs or categories
   --min-size SIZE         Ignore items smaller than SIZE
   --limit N               Clean at most N items after sorting by size
+""");
+    }
+
+    private static void PrintConfig(TextWriter writer)
+    {
+        writer.WriteLine("""
+Usage: CLEAN-Util config [options]
+
+Prints the persistent per-user settings, or edits them. The file lives at
+$XDG_CONFIG_HOME/clean-util/settings.json (~/.config/clean-util/settings.json
+by default) and is written atomically with mode 0600. Passwords, tokens and
+sudo paths are never stored.
+
+Exclusions saved here apply to scan and clean, and add to a per-run --exclude.
+Without edit options the command only prints the current values.
+
+Examples:
+  CLEAN-Util config
+  CLEAN-Util config --json
+  CLEAN-Util config --exclude-id pip-cache --exclude-category Browser
+  CLEAN-Util config --default-risk moderate
+  CLEAN-Util config --large-file-threshold 10GB
+  CLEAN-Util config --reset
+
+Options:
+  --json                        Print the settings as JSON
+  --exclude-id LIST             Persist ID patterns (exact, prefix or '*')
+  --exclude-category LIST       Persist category substrings
+  --default-risk LEVEL          safe, moderate, advanced or all
+  --large-file-threshold SIZE   Default large-file minimum (for example 5GB)
+  --reset                       Discard every stored setting
+
+Edit options only apply to the config command. Use --no-config on scan/clean
+for a reproducible run that ignores the saved file.
 """);
     }
 }

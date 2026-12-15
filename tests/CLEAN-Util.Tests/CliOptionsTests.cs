@@ -292,6 +292,65 @@ public class CliOptionsTests
     }
 
     [Fact]
+    public void ConfigParsesPersistentEdits()
+    {
+        var options = CliOptions.Parse(
+        [
+            "config",
+            "--exclude-id", "pip-cache,podman-*",
+            "--exclude-category", "Browser,Development",
+            "--default-risk", "moderate",
+            "--large-file-threshold", "10GB"
+        ]).Options!;
+
+        Assert.Equal(CliCommand.Config, options.Command);
+        Assert.Equal(["pip-cache", "podman-*"], options.AddExcludedIds);
+        Assert.Equal(["Browser", "Development"], options.AddExcludedCategories);
+        Assert.True(options.DefaultRiskSpecified);
+        Assert.Equal(RiskLevel.Moderate, options.DefaultRisk);
+        Assert.True(options.LargeFileThresholdSpecified);
+        Assert.Equal(10_000_000_000, options.LargeFileThresholdBytes);
+    }
+
+    [Fact]
+    public void ConfigAcceptsAllAsTheDefaultRiskAndCanReset()
+    {
+        var options = CliOptions.Parse(
+            ["config", "--default-risk", "all", "--reset"]).Options!;
+
+        Assert.True(options.DefaultRiskSpecified);
+        Assert.Null(options.DefaultRisk);
+        Assert.True(options.ResetSettings);
+    }
+
+    [Fact]
+    public void SettingsEditsOnlyApplyToConfig()
+    {
+        var result = CliOptions.Parse(["scan", "--exclude-id", "pip-cache"]);
+
+        Assert.False(result.Success);
+        Assert.Contains("config command", result.Error);
+    }
+
+    [Fact]
+    public void NoConfigCannotBeCombinedWithConfig()
+    {
+        var result = CliOptions.Parse(["config", "--no-config"]);
+
+        Assert.False(result.Success);
+        Assert.Contains("--no-config", result.Error);
+    }
+
+    [Fact]
+    public void ConfigCanBeAHelpTopic()
+    {
+        var result = CliOptions.Parse(["help", "config"]);
+
+        Assert.True(result.Success);
+        Assert.Equal(CliCommand.Config, result.Options!.HelpTopic);
+    }
+
+    [Fact]
     public void AnEmptySelectionIsNotAnError()
     {
         var options = CliOptions.Parse(["clean", "--id", "missing-id"]).Options!;

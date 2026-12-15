@@ -18,6 +18,7 @@ internal sealed class TestSandbox : IDisposable
     private readonly string? _originalHome;
     private readonly string? _originalCacheHome;
     private readonly string? _originalDataHome;
+    private readonly string? _originalConfigHome;
     private readonly string? _originalLog;
 
     public TestSandbox()
@@ -36,11 +37,13 @@ internal sealed class TestSandbox : IDisposable
         _originalHome = Environment.GetEnvironmentVariable("HOME");
         _originalCacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
         _originalDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        _originalConfigHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         _originalLog = Environment.GetEnvironmentVariable(LogVariable);
 
         Environment.SetEnvironmentVariable("HOME", Home);
         Environment.SetEnvironmentVariable("XDG_CACHE_HOME", Path.Combine(Home, ".cache"));
         Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(Home, ".local", "share"));
+        Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(Home, ".config"));
         Environment.SetEnvironmentVariable(LogVariable, LogPath);
         Environment.SetEnvironmentVariable(
             "PATH", Bin + Path.PathSeparator + _originalPath);
@@ -115,6 +118,7 @@ internal sealed class TestSandbox : IDisposable
         Restore("HOME", _originalHome);
         Restore("XDG_CACHE_HOME", _originalCacheHome);
         Restore("XDG_DATA_HOME", _originalDataHome);
+        Restore("XDG_CONFIG_HOME", _originalConfigHome);
         Restore(LogVariable, _originalLog);
 
         try

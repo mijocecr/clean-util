@@ -11,7 +11,8 @@ public enum CliCommand
     Help,
     Version,
     Scan,
-    Clean
+    Clean,
+    Config
 }
 
 /// <summary>Parsed command-line options. Parsing is pure so it can be tested.</summary>
@@ -22,6 +23,10 @@ public sealed record CliOptions
 
     public static readonly IReadOnlySet<RiskLevel> SafeRisk =
         new HashSet<RiskLevel> { RiskLevel.Safe };
+
+    /// <summary>Risks up to and including <paramref name="maximum"/>.</summary>
+    public static IReadOnlySet<RiskLevel> RisksUpTo(RiskLevel maximum) =>
+        AllRisks.Where(risk => risk <= maximum).ToHashSet();
 
     public CliCommand Command { get; init; } = CliCommand.Help;
 
@@ -45,6 +50,32 @@ public sealed record CliOptions
     public bool AssumeYes { get; init; }
 
     public bool NoSudo { get; init; }
+
+    /// <summary>Ignore the per-user settings file for reproducible runs.</summary>
+    public bool NoConfig { get; init; }
+
+    /// <summary>Persistent settings loaded by the CLI, or defaults for --no-config.</summary>
+    public CleanUtilSettings Settings { get; init; } = new();
+
+    /// <summary>ID patterns added to the persistent exclusions by `config`.</summary>
+    public IReadOnlyList<string> AddExcludedIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>Category substrings added to the persistent exclusions by `config`.</summary>
+    public IReadOnlyList<string> AddExcludedCategories { get; init; } = Array.Empty<string>();
+
+    /// <summary>Whether `config` should change the stored default risk.</summary>
+    public bool DefaultRiskSpecified { get; init; }
+
+    /// <summary>New default risk; null means "use the tool defaults".</summary>
+    public RiskLevel? DefaultRisk { get; init; }
+
+    /// <summary>Whether `config` should change the stored large-file threshold.</summary>
+    public bool LargeFileThresholdSpecified { get; init; }
+
+    public long LargeFileThresholdBytes { get; init; }
+
+    /// <summary>Discard all stored settings before printing the new state.</summary>
+    public bool ResetSettings { get; init; }
 
     public bool RisksExplicit { get; init; }
 
@@ -86,11 +117,19 @@ public sealed record CliOptions
         bool verbose = false;
         bool assumeYes = false;
         bool noSudo = false;
+        bool noConfig = false;
         bool risksExplicit = false;
         var risks = new HashSet<RiskLevel>();
         var categories = new List<string>();
         var ids = new List<string>();
         var excludes = new List<string>();
+        var addExcludedIds = new List<string>();
+        var addExcludedCategories = new List<string>();
+        bool defaultRiskSpecified = false;
+        RiskLevel? defaultRisk = null;
+        bool largeFileThresholdSpecified = false;
+        long largeFileThresholdBytes = 0;
+        bool resetSettings = false;
         long minBytes = 0;
         int? limit = null;
 
@@ -144,6 +183,15 @@ public sealed record CliOptions
                             {
                                 return CliParseResult.Invalid(topicError!);
                             }
+                        }
+
+                        break;
+
+                    case "config":
+                        if (!TrySetCommand(
+                                CliCommand.Config, ref command, out string? configError))
+                        {
+                            return CliParseResult.Invalid(configError!);
                         }
 
                         break;
@@ -206,6 +254,100 @@ public sealed record CliOptions
                 case "--no-sudo":
                 case "--user-only":
                     noSudo = true;
+                    break;
+
+                case "--no-config":
+                    noConfig = true;
+                    break;
+
+                case "--exclude-id":
+                case "--add-exclude-id":
+                {
+                    if (!TryTakeValue(
+                            name, inlineValue, args, ref index,
+                            out string value, out string? valueError))
+                    {
+                        return CliParseResult.Invalid(valueError!);
+                    }
+
+                    if (!TryAppendList(value, addExcludedIds, out string? listError))
+                    {
+                        return CliParseResult.Invalid($"{name}: {listError}");
+                    }
+
+                    break;
+                }
+
+                case "--exclude-category":
+                case "--add-exclude-category":
+                {
+                    if (!TryTakeValue(
+                            name, inlineValue, args, ref index,
+                            out string value, out string? valueError))
+                    {
+                        return CliParseResult.Invalid(valueError!);
+                    }
+
+                    if (!TryAppendList(value, addExcludedCategories, out string? listError))
+                    {
+                        return CliParseResult.Invalid($"{name}: {listError}");
+                    }
+
+                    break;
+                }
+
+                case "--default-risk":
+                {
+                    if (!TryTakeValue(
+                            name, inlineValue, args, ref index,
+                            out string value, out string? valueError))
+                    {
+                        return CliParseResult.Invalid(valueError!);
+                    }
+
+                    if (string.Equals(value, "all", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
+                    {
+                        defaultRisk = null;
+                    }
+                    else if (Enum.TryParse(value, ignoreCase: true, out RiskLevel parsedRisk) &&
+                             Enum.IsDefined(parsedRisk))
+                    {
+                        defaultRisk = parsedRisk;
+                    }
+                    else
+                    {
+                        return CliParseResult.Invalid(
+                            $"Unknown default risk: '{value}'. Use safe, moderate, advanced or all.");
+                    }
+
+                    defaultRiskSpecified = true;
+                    break;
+                }
+
+                case "--large-file-threshold":
+                {
+                    if (!TryTakeValue(
+                            name, inlineValue, args, ref index,
+                            out string value, out string? valueError))
+                    {
+                        return CliParseResult.Invalid(valueError!);
+                    }
+
+                    if (!HumanSize.TryParse(value, out long parsedBytes) || parsedBytes <= 0)
+                    {
+                        return CliParseResult.Invalid(
+                            $"Invalid size for --large-file-threshold: '{value}'. " +
+                            "Use for example 5GB.");
+                    }
+
+                    largeFileThresholdBytes = parsedBytes;
+                    largeFileThresholdSpecified = true;
+                    break;
+                }
+
+                case "--reset":
+                    resetSettings = true;
                     break;
 
                 case "-n":
@@ -373,7 +515,7 @@ public sealed record CliOptions
             return CliParseResult.Ok(new CliOptions
             {
                 Command = CliCommand.Help,
-                HelpTopic = command is CliCommand.Scan or CliCommand.Clean
+                HelpTopic = command is CliCommand.Scan or CliCommand.Clean or CliCommand.Config
                     ? command
                     : helpTopic,
                 ShowHelp = true
@@ -385,6 +527,25 @@ public sealed record CliOptions
         if (assumeYes && finalCommand != CliCommand.Clean)
         {
             return CliParseResult.Invalid("Option --yes only applies to the clean command.");
+        }
+
+        bool editsSettings =
+            addExcludedIds.Count > 0 ||
+            addExcludedCategories.Count > 0 ||
+            defaultRiskSpecified ||
+            largeFileThresholdSpecified ||
+            resetSettings;
+
+        if (finalCommand != CliCommand.Config && editsSettings)
+        {
+            return CliParseResult.Invalid(
+                "Options that change the saved settings only apply to the config command.");
+        }
+
+        if (finalCommand == CliCommand.Config && noConfig)
+        {
+            return CliParseResult.Invalid(
+                "Option --no-config cannot be combined with the config command.");
         }
 
         IReadOnlySet<RiskLevel> finalRisks;
@@ -407,6 +568,14 @@ public sealed record CliOptions
             Verbose = verbose,
             AssumeYes = assumeYes,
             NoSudo = noSudo,
+            NoConfig = noConfig,
+            AddExcludedIds = addExcludedIds,
+            AddExcludedCategories = addExcludedCategories,
+            DefaultRiskSpecified = defaultRiskSpecified,
+            DefaultRisk = defaultRisk,
+            LargeFileThresholdSpecified = largeFileThresholdSpecified,
+            LargeFileThresholdBytes = largeFileThresholdBytes,
+            ResetSettings = resetSettings,
             RisksExplicit = risksExplicit,
             Risks = finalRisks,
             Categories = categories,
@@ -444,6 +613,13 @@ public sealed record CliOptions
     {
         if (!options.Risks.Contains(item.Risk) ||
             item.EstimatedBytes < options.MinBytes)
+        {
+            return false;
+        }
+
+        // Saved exclusions apply to scans and cleans. --exclude adds to them
+        // for the current invocation only.
+        if (SettingsStore.IsExcluded(options.Settings, item))
         {
             return false;
         }
@@ -573,7 +749,7 @@ public sealed record CliOptions
         out string? error)
     {
         if (Enum.TryParse(value, ignoreCase: true, out CliCommand parsed) &&
-            parsed is CliCommand.Scan or CliCommand.Clean)
+            parsed is CliCommand.Scan or CliCommand.Clean or CliCommand.Config)
         {
             topic = parsed;
             error = null;

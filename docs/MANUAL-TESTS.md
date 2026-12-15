@@ -63,6 +63,42 @@ sudo losetup -d "$LOOP"
 rm -f /tmp/clean-util-btrfs.img /tmp/clean-util-sentinel
 ```
 
+## Configuración persistente
+
+Objetivo: comprobar que las exclusiones sobreviven a un reinicio y que un
+archivo inválido o legible por otros usuarios no rompe la app.
+
+```bash
+export XDG_CONFIG_HOME=/tmp/clean-util-config-test
+rm -rf "$XDG_CONFIG_HOME"
+
+# 1. Guardar una exclusión y un riesgo por defecto.
+dotnet run --project CLEAN-Util.csproj -- \
+  config --exclude-id pip-cache --default-risk moderate
+
+# 2. Comprobar permisos y contenido.
+stat -c '%a %n' "$XDG_CONFIG_HOME/clean-util/settings.json"
+cat "$XDG_CONFIG_HOME/clean-util/settings.json"
+
+# 3. Escanear sin y con --no-config: pip-cache debe desaparecer solo en el
+#    primer caso.
+dotnet run --project CLEAN-Util.csproj -- scan --no-sudo --id pip-cache
+dotnet run --project CLEAN-Util.csproj -- scan --no-sudo --no-config --id pip-cache
+
+# 4. Abrir la GUI con el mismo XDG_CONFIG_HOME y pulsar ⚙ Settings: la
+#    exclusión y el riesgo deben aparecer cargados.
+dotnet run --project CLEAN-Util.csproj
+
+# 5. Corromper el archivo y reabrir: la GUI/CLI debe avisar y seguir con
+#    valores por defecto.
+printf 'not json' > "$XDG_CONFIG_HOME/clean-util/settings.json"
+chmod 600 "$XDG_CONFIG_HOME/clean-util/settings.json"
+dotnet run --project CLEAN-Util.csproj -- config
+```
+
+El archivo debe ser `600`, no debe contener contraseñas ni rutas de sudo, y
+`config --reset` debe devolver todos los valores a los predeterminados.
+
 ## Instalación real en una VM
 
 1. Crear una VM desechable con la misma familia que se quiere validar

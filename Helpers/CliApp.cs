@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -63,11 +64,159 @@ public static class CliApp
             return ExitSuccess;
         }
 
+        if (options.Command == CliCommand.Config)
+        {
+            return RunConfig(options);
+        }
+
+        options = ApplySettings(options);
         var output = new CliOutput(options);
 
         return options.Command == CliCommand.Clean
             ? await RunCleanAsync(options, output)
             : await RunScanAsync(options, output);
+    }
+
+    private static CliOptions ApplySettings(CliOptions options) =>
+        ApplySettings(options, loaded: null);
+
+    /// <summary>
+    /// Applies saved defaults. Tests can pass <paramref name="loaded"/> to
+    /// avoid the filesystem; the public entry point loads the real file.
+    /// </summary>
+    internal static CliOptions ApplySettings(
+        CliOptions options,
+        CleanUtilSettings? loaded)
+    {
+        CleanUtilSettings settings = loaded ?? new();
+
+        if (loaded is null && !options.NoConfig)
+        {
+            settings = SettingsStore.Load(
+                warning: warning => Console.Error.WriteLine($"[WARN] {warning}"));
+        }
+
+        var applied = options with { Settings = settings };
+
+        // A configured default only fills the gap when the user did not pass
+        // --risk/--safe/--all on this invocation.
+        if (settings.DefaultRisk is { } defaultRisk && !options.RisksExplicit)
+        {
+            applied = applied with
+            {
+                Risks = CliOptions.RisksUpTo(defaultRisk),
+                RisksExplicit = true
+            };
+        }
+
+        return applied;
+    }
+
+    /// <summary>
+    /// Prints or edits the persistent settings. It never asks for sudo and
+    /// never stores secrets: only exclusions and user preferences.
+    /// </summary>
+    private static int RunConfig(CliOptions options)
+    {
+        string path = SettingsStore.DefaultPath;
+        var settings = SettingsStore.Load(
+            warning: warning => Console.Error.WriteLine($"[WARN] {warning}"));
+
+        if (options.ResetSettings)
+        {
+            settings = new CleanUtilSettings();
+        }
+
+        if (options.DefaultRiskSpecified)
+        {
+            settings = settings with { DefaultRisk = options.DefaultRisk };
+        }
+
+        if (options.LargeFileThresholdSpecified)
+        {
+            settings = settings with
+            {
+                LargeFileThresholdBytes = options.LargeFileThresholdBytes
+            };
+        }
+
+        settings = settings with
+        {
+            ExcludedIds = Merge(settings.ExcludedIds, options.AddExcludedIds),
+            ExcludedCategories = Merge(
+                settings.ExcludedCategories, options.AddExcludedCategories)
+        };
+
+        bool changed =
+            options.ResetSettings ||
+            options.DefaultRiskSpecified ||
+            options.LargeFileThresholdSpecified ||
+            options.AddExcludedIds.Count > 0 ||
+            options.AddExcludedCategories.Count > 0;
+
+        if (changed)
+        {
+            try
+            {
+                SettingsStore.Save(settings, path);
+            }
+            catch (Exception ex) when (
+                ex is IOException or UnauthorizedAccessException or
+                ArgumentException or NotSupportedException)
+            {
+                Console.Error.WriteLine($"error: could not save settings: {ex.Message}");
+                return ExitFailure;
+            }
+
+            if (options.Json)
+            {
+                // Keep stdout machine-readable even when the command edits.
+                Console.Error.WriteLine($"Saved settings to {path}");
+            }
+            else
+            {
+                Console.Out.WriteLine($"Saved settings to {path}");
+                Console.Out.WriteLine();
+            }
+        }
+
+        if (options.Json)
+        {
+            Console.Out.WriteLine(SettingsStore.ToJson(settings));
+            return ExitSuccess;
+        }
+
+        Console.Out.WriteLine($"Settings file: {path}");
+        Console.Out.WriteLine(
+            $"Excluded IDs: {JoinOrNone(settings.ExcludedIds)}");
+        Console.Out.WriteLine(
+            $"Excluded categories: {JoinOrNone(settings.ExcludedCategories)}");
+        Console.Out.WriteLine(
+            $"Default risk: {settings.DefaultRisk?.ToString() ?? "tool default (safe)"}");
+
+        double gigabytes = settings.LargeFileThresholdBytes /
+                           (1024d * 1024d * 1024d);
+        Console.Out.WriteLine(
+            "Large-file threshold: " +
+            string.Format(CultureInfo.InvariantCulture, "{0:0.##} GiB", gigabytes));
+
+        return ExitSuccess;
+    }
+
+    private static string[] Merge(
+        IEnumerable<string> existing,
+        IEnumerable<string> added) =>
+        existing
+            .Concat(added)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static string JoinOrNone(IEnumerable<string> values)
+    {
+        string joined = string.Join(", ", values);
+        return joined.Length == 0 ? "(none)" : joined;
     }
 
     private static async Task<int> RunScanAsync(CliOptions options, CliOutput output)
