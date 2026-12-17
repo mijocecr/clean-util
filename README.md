@@ -13,6 +13,13 @@ risk levels and a dry-run mode by default.
 
 ---
 
+## Manuals
+
+- [User manual (English, PDF)](docs/CLEAN-Util-Manual-EN.pdf)
+- [Manual de uso (Español, PDF)](docs/CLEAN-Util-Manual.pdf)
+
+---
+
 ## Status
 
 Early development (`v0.1.1`). The project currently includes:
