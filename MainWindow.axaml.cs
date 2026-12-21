@@ -842,7 +842,12 @@ public partial class MainWindow : Window
                 token.ThrowIfCancellationRequested();
                 LoadingService.Update($"Cleaning {item.Category}...");
 
-                var result = await CleanupExecutor.ExecuteAsync(item, progress, token);
+                // File deletion and sudo commands are synchronous work inside
+                // the executor. Keep them on a worker thread so the loading
+                // dialog keeps repainting and Cancel stays responsive.
+                var result = await Task.Run(
+                    () => CleanupExecutor.ExecuteAsync(item, progress, token),
+                    token);
 
                 if (result.Skipped)
                 {

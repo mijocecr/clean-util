@@ -70,14 +70,16 @@ public static class CleanupExecutor
             item.Status = null;
         }
 
-        long before = await MeasureAsync(item, progress, cancellationToken);
+        long before = await MeasureAsync(item, progress, cancellationToken)
+            .ConfigureAwait(false);
         progress.Report($"[EXEC] {item.Category} → {item.TargetPathOrCommand}");
         progress.Report($"[EXEC] {item.Action.Description}");
 
         CleanupActionResult actionResult;
         try
         {
-            actionResult = await item.Action.ExecuteAsync(progress, cancellationToken);
+            actionResult = await item.Action.ExecuteAsync(progress, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -89,7 +91,8 @@ public static class CleanupExecutor
             return new CleanupItemResult(false, 0, before, ex.Message);
         }
 
-        long after = await MeasureAsync(item, progress, cancellationToken);
+        long after = await MeasureAsync(item, progress, cancellationToken)
+            .ConfigureAwait(false);
         long freed = Math.Max(0, before - after);
 
         if (actionResult.Success)
@@ -121,7 +124,8 @@ public static class CleanupExecutor
         try
         {
             return await SizeProbe.GetSizeAsync(
-                item.Action.MeasurementPaths, item.RequiresRoot, cancellationToken);
+                    item.Action.MeasurementPaths, item.RequiresRoot, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

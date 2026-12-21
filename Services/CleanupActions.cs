@@ -64,7 +64,11 @@ public sealed class DeleteContentsAction : CleanupAction
             }
             else
             {
-                var result = DeleteAsUser(directory, progress, cancellationToken);
+                // Managed deletion walks the whole directory tree and can take
+                // seconds. Never do it on a caller's UI thread.
+                var result = await Task.Run(
+                    () => DeleteAsUser(directory, progress, cancellationToken),
+                    cancellationToken);
                 if (!result.Success)
                 {
                     return result;
