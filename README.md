@@ -135,10 +135,10 @@ Pre-built archives and AppImages are available on the
 
 | Family | Examples | Package cache module |
 | --- | --- | --- |
-| Arch | Arch, Manjaro, EndeavourOS, CachyOS, Garuda | `paccache -r` or `pacman -Sc` |
+| Arch | Arch, Manjaro, EndeavourOS, CachyOS, Garuda | `paccache -r -k 0` or `pacman -Scc` |
 | Debian/Ubuntu | Debian, Ubuntu, Mint, Pop!_OS, Kali, Zorin, elementary, MX | `apt-get clean` |
 | Fedora/RHEL | Fedora, RHEL, CentOS Stream, Rocky, Alma, Nobara, Amazon Linux | `dnf clean` / `dnf5 clean` |
-| openSUSE | Leap, Tumbleweed, SLES | `zypper clean --all` |
+| openSUSE | Leap, Tumbleweed, SLES | `zypper clean --packages` |
 | Alpine | Alpine Linux | `apk cache clean` |
 | Void | Void Linux | `xbps-remove -O` |
 | Solus | Solus | `eopkg clean -y` |
@@ -146,6 +146,10 @@ Pre-built archives and AppImages are available on the
 | Clear Linux | Intel Clear Linux | `swupd clean --all` |
 | Mageia | Mageia | `urpmi --clean` |
 | Fedora atomic | Silverblue, Kinoite, Bazzite, Aurora, Bluefin | `rpm-ostree cleanup -m` |
+
+Nix is detected, but its store is not a package-download cache. Garbage
+collection removes unreachable store paths and is intentionally not run as a
+cache cleanup.
 
 Container cleanup, Flatpak, Snap, systemd and developer caches are
 distribution-independent and appear whenever the corresponding tool and data

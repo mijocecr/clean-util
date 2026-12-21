@@ -35,23 +35,26 @@
                            Foreground="{DynamicResource AppDangerBrush}"
                            FontSize="13"/>
 
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            Spacing="10">
-                    <Button Content="About"
-                            Width="100"
-                            HorizontalContentAlignment="Center"
+                <Grid ColumnDefinitions="Auto,*">
+                    <Button Content="ⓘ"
+                            Grid.Column="0"
+                            HorizontalContentAlignment="Left"
                             Click="OnAbout"/>
-                    <Button Content="Cancel"
-                            Width="100"
-                            HorizontalContentAlignment="Center"
-                            Click="OnCancel"/>
-                    <Button Content="Save settings"
-                            Width="130"
-                            HorizontalContentAlignment="Center"
-                            Classes="PrimaryBtn"
-                            Click="OnSave"/>
-                </StackPanel>
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Spacing="10">
+                        <Button Content="Cancel"
+                                Width="100"
+                                HorizontalContentAlignment="Center"
+                                Click="OnCancel"/>
+                        <Button Content="Save settings"
+                                Width="130"
+                                HorizontalContentAlignment="Center"
+                                Classes="PrimaryBtn"
+                                Click="OnSave"/>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto"

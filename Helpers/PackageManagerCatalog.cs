@@ -110,10 +110,12 @@ public static class PackageManagerCatalog
                 executable,
                 "pacman",
                 ["/var/cache/pacman/pkg"],
-                paccacheAvailable ? "paccache -r" : "pacman -Sc --noconfirm",
                 paccacheAvailable
-                    ? "Cached archives · keeps the 3 newest versions"
-                    : "Cached archives · removes uninstalled versions"),
+                    ? "paccache -r -k 0"
+                    : "pacman -Scc --noconfirm",
+                paccacheAvailable
+                    ? "Cached archives · removes all cached package versions"
+                    : "Cached archives · removes the complete package cache"),
 
             "apt" => new PackageCacheDefinition(
                 executable,
@@ -140,7 +142,7 @@ public static class PackageManagerCatalog
                 executable,
                 "zypper",
                 ["/var/cache/zypp/packages"],
-                "zypper --non-interactive clean --all",
+                "zypper --non-interactive clean --packages",
                 "Cached RPM archives"),
 
             "urpmi" => new PackageCacheDefinition(

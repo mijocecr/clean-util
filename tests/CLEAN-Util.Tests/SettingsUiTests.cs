@@ -52,6 +52,24 @@ public class SettingsUiTests
         Assert.DoesNotContain("PasswordBox", xaml);
     }
 
+    [Fact]
+    public void AboutButtonShowsOnlyTheInfoSymbolAlignedLeft()
+    {
+        var document = XDocument.Load(Find("SettingsDialog.axaml"));
+        var button = document.Descendants()
+            .Single(element => (string?)element.Attribute("Content") is not null &&
+                               ((string?)element.Attribute("Content") == "ⓘ"));
+
+        Assert.Equal("Left", (string?)button.Attribute("HorizontalContentAlignment"));
+        Assert.Null(button.Attribute("Width"));
+        Assert.Equal("0", (string?)button.Attribute("Grid.Column"));
+
+        var rightActions = document.Descendants()
+            .Where(element => (string?)element.Attribute("HorizontalAlignment") == "Right")
+            .Single();
+        Assert.Equal("10", (string?)rightActions.Attribute("Spacing"));
+    }
+
     private static string Find(string fileName)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

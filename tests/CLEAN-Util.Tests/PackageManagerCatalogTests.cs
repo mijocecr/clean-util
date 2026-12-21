@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using CLEAN_Util.Helpers;
 using Xunit;
@@ -27,7 +28,7 @@ public class PackageManagerCatalogTests
     [InlineData("dnf5", "/var/cache/libdnf5", "dnf5 -y clean packages")]
     [InlineData("dnf", "/var/cache/dnf", "dnf -y clean packages")]
     [InlineData("zypper", "/var/cache/zypp/packages",
-        "zypper --non-interactive clean --all")]
+        "zypper --non-interactive clean --packages")]
     [InlineData("urpmi", "/var/cache/urpmi/rpms", "urpmi --clean")]
     [InlineData("rpm-ostree", "/var/cache/rpm-ostree", "rpm-ostree cleanup -m")]
     public void ProvidesCachePathsAndCommands(string manager, string path, string command)
@@ -45,8 +46,9 @@ public class PackageManagerCatalogTests
         var withoutPaccache = PackageManagerCatalog.GetCacheDefinition("pacman");
         var withPaccache = PackageManagerCatalog.GetCacheDefinition("pacman", paccacheAvailable: true);
 
-        Assert.Equal("pacman -Sc --noconfirm", withoutPaccache?.CacheCommand);
-        Assert.Equal("paccache -r", withPaccache?.CacheCommand);
+        Assert.Equal("pacman -Scc --noconfirm", withoutPaccache?.CacheCommand);
+        Assert.Equal("paccache -r -k 0", withPaccache?.CacheCommand);
+        Assert.Contains("all", withPaccache?.Details, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -58,6 +60,27 @@ public class PackageManagerCatalogTests
         Assert.Equal("/var/cache/distfiles", portage.CachePaths.Single());
 
         Assert.Null(PackageManagerCatalog.GetCacheDefinition("nix"));
+    }
+
+    [Theory]
+    [InlineData("rpm-ostree")]
+    [InlineData("apk")]
+    [InlineData("xbps-install")]
+    [InlineData("eopkg")]
+    [InlineData("emerge")]
+    [InlineData("swupd")]
+    [InlineData("pacman")]
+    [InlineData("apt")]
+    [InlineData("dnf5")]
+    [InlineData("dnf")]
+    [InlineData("zypper")]
+    [InlineData("urpmi")]
+    public void EveryOtherDetectedManagerHasACacheTarget(string manager)
+    {
+        var definition = PackageManagerCatalog.GetCacheDefinition(manager);
+
+        Assert.NotNull(definition);
+        Assert.NotEmpty(definition.CachePaths);
     }
 
     [Theory]
