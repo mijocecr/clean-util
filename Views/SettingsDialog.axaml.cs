@@ -74,6 +74,12 @@ public partial class SettingsDialog : Window
         }
     }
 
+    private async void OnAbout(object? sender, RoutedEventArgs e)
+    {
+        // Read-only window: opening it must not change or close the settings.
+        await new AboutDialog().ShowDialog(this);
+    }
+
     private void OnCancel(object? sender, RoutedEventArgs e)
     {
         _result.TrySetResult(null);

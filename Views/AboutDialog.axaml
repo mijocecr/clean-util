@@ -1,0 +1,122 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:media="using:Avalonia.Media"
+        x:Class="CLEAN_Util.Views.AboutDialog"
+        Width="520" Height="470"
+        MinWidth="460" MinHeight="420"
+        Title="About CLEAN-Util"
+        Icon="/Assets/clean-util.png"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        Background="{DynamicResource AppSurfaceBrush}"
+        Foreground="{DynamicResource AppForegroundBrush}"
+        KeyDown="OnWindowKeyDown">
+
+    <Border Margin="6"
+            Padding="16"
+            CornerRadius="10"
+            Background="{DynamicResource AppSurfaceAltBrush}"
+            BorderBrush="{DynamicResource AppBorderBrush}"
+            BorderThickness="2">
+
+        <Border.Effect>
+            <media:DropShadowEffect BlurRadius="14"
+                                    Color="#000000"
+                                    Opacity="0.33"/>
+        </Border.Effect>
+
+        <DockPanel LastChildFill="True">
+
+            <StackPanel DockPanel.Dock="Bottom"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="10"
+                        Margin="0,16,0,0">
+                <Button Content="Close"
+                        Width="110"
+                        HorizontalContentAlignment="Center"
+                        Classes="PrimaryBtn"
+                        Click="OnClose"/>
+            </StackPanel>
+
+            <StackPanel Spacing="12">
+
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <Image Source="/Assets/clean-util.png"
+                           Width="64" Height="64"
+                           Stretch="Uniform"/>
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                        <TextBlock Text="CLEAN-Util"
+                                   FontSize="26"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                        <TextBlock x:Name="VersionText"
+                                   Text="Version"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBlock Text="Transparent system cleanup for Linux"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock TextWrapping="Wrap"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource AppForegroundBrush}"
+                           Text="CLEAN-Util scans caches and temporary data, shows the exact paths, sizes and risk level of every candidate, and only deletes after explicit confirmation. The graphical interface starts in user-only mode; administrator access is opt-in."/>
+
+                <Border Background="{DynamicResource AppConsoleBackgroundBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,8">
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto"
+                          ColumnDefinitions="100,*"
+                          RowSpacing="6">
+
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   Text="Author"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1"
+                                   Text="Miguel Cerrato"
+                                   Foreground="{DynamicResource AppForegroundBrush}"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0"
+                                   Text="License"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1"
+                                   Text="MIT"
+                                   Foreground="{DynamicResource AppForegroundBrush}"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0"
+                                   Text="Runtime"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <TextBlock x:Name="RuntimeText"
+                                   Grid.Row="2" Grid.Column="1"
+                                   Text=""
+                                   Foreground="{DynamicResource AppForegroundBrush}"/>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0"
+                                   Text="Project"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                        <SelectableTextBlock Grid.Row="3" Grid.Column="1"
+                                             Text="https://github.com/mijocecr/clean-util"
+                                             Foreground="{DynamicResource AppForegroundBrush}"
+                                             TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="User manuals and documentation are available in the project repository and in the installed docs directory."
+                           TextWrapping="Wrap"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

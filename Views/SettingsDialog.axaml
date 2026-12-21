@@ -38,6 +38,10 @@
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Center"
                             Spacing="10">
+                    <Button Content="About"
+                            Width="100"
+                            HorizontalContentAlignment="Center"
+                            Click="OnAbout"/>
                     <Button Content="Cancel"
                             Width="100"
                             HorizontalContentAlignment="Center"
