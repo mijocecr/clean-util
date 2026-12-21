@@ -1,6 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using CLEAN_Util.Views;
 
 namespace CLEAN_Util.Helpers;
@@ -60,7 +61,21 @@ public static class LoadingService
 
     public static void Update(string message)
     {
-        _dialog?.SetMessage(message);
+        var dialog = _dialog;
+        if (dialog is null)
+        {
+            return;
+        }
+
+        // Callers may run on a worker thread. Mutating the TextBlock there
+        // would be unsafe, so always hand the update to the UI dispatcher.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_dialog, dialog))
+            {
+                dialog.SetMessage(message);
+            }
+        });
     }
 
     public static void Hide()

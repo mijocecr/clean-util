@@ -666,8 +666,11 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
-            var found = await CleanupScanner.ScanAsync(
-                _profile, _sudoReady, progress, token);
+            // Scan probes package-manager locks and /proc synchronously.
+            // Keep them off the UI thread so the loading dialog keeps painting.
+            var found = await Task.Run(
+                () => CleanupScanner.ScanAsync(_profile, _sudoReady, progress, token),
+                token);
 
             token.ThrowIfCancellationRequested();
 
@@ -994,7 +997,10 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
-            var found = await SnapshotService.ListAsync(progress, token);
+            // Snapper/native discovery runs findmnt and other shell probes
+            // synchronously; keep them off the UI thread.
+            var found = await Task.Run(
+                () => SnapshotService.ListAsync(progress, token), token);
 
             token.ThrowIfCancellationRequested();
 
@@ -1038,7 +1044,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var btrfsMounts = await SnapshotService.GetBtrfsMountsAsync(cancellationToken);
+        var btrfsMounts = await Task.Run(
+            () => SnapshotService.GetBtrfsMountsAsync(cancellationToken), cancellationToken);
         _quotaMounts = SnapshotService
             .ResolveQuotaMounts(_snapshots.Select(snapshot => snapshot.SubvolumePath), btrfsMounts)
             .ToList();
@@ -1053,8 +1060,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool? enabled = await SnapshotService.AreQuotasEnabledAsync(
-            _quotaMounts, cancellationToken);
+        bool? enabled = await Task.Run(
+            () => SnapshotService.AreQuotasEnabledAsync(_quotaMounts, cancellationToken),
+            cancellationToken);
 
         if (enabled is null)
         {
@@ -1168,8 +1176,10 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<string>(AppendLog);
-            var result = await SnapshotService.SetQuotasEnabledAsync(
-                _quotaMounts, enable, progress, token);
+            var result = await Task.Run(
+                () => SnapshotService.SetQuotasEnabledAsync(
+                    _quotaMounts, enable, progress, token),
+                token);
 
             if (!result.Success)
             {
@@ -1308,7 +1318,8 @@ public partial class MainWindow : Window
                 token.ThrowIfCancellationRequested();
                 LoadingService.Update($"Deleting snapshot {snapshot.DisplayLabel}...");
 
-                var result = await SnapshotService.DeleteAsync(snapshot, progress, token);
+                var result = await Task.Run(
+                    () => SnapshotService.DeleteAsync(snapshot, progress, token), token);
                 if (result.Success)
                 {
                     _snapshots.Remove(snapshot);
@@ -1649,7 +1660,8 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<string>(message => AppendLog(message));
-            var found = await LargeFileScanner.ScanAsync(_sudoReady, progress, token);
+            var found = await Task.Run(
+                () => LargeFileScanner.ScanAsync(_sudoReady, progress, token), token);
 
             token.ThrowIfCancellationRequested();
 

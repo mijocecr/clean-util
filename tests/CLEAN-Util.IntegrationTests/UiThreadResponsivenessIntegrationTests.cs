@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using CLEAN_Util.Helpers;
 using CLEAN_Util.Models;
 using CLEAN_Util.Services;
 using Xunit;
@@ -96,6 +98,78 @@ public class UiThreadResponsivenessIntegrationTests
         Assert.True(heartbeatSeenDuringWork, "The caller's dispatcher was frozen during cleanup.");
         Assert.True(context.Posts == 0, "Cleanup marshalled work back to the caller's UI context.");
         Assert.Empty(Directory.EnumerateFileSystemEntries(cache));
+    }
+
+    [Fact]
+    public void PackageManagerLockKeepsTheCallerContextResponsive()
+    {
+        var context = new PumpSynchronizationContext();
+        Exception? failure = null;
+        bool heartbeatSeenDuringWork = false;
+        var probe = new SlowProbe();
+
+        var uiThread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+
+                // rpm-ostree has no marker or advisory lock file, so the
+                // process fallback is reached without an intermediate await.
+                var task = PackageManagerLock.CheckAsync(
+                    "rpm-ostree", probe, CancellationToken.None);
+
+                using var heartbeat = new CancellationTokenSource();
+                var heartbeatThread = new Thread(() =>
+                {
+                    while (!heartbeat.IsCancellationRequested)
+                    {
+                        context.PostHeartbeat();
+                        Thread.Sleep(1);
+                    }
+                });
+                heartbeatThread.Start();
+
+                while (!task.IsCompleted)
+                {
+                    context.PumpOne(TimeSpan.FromMilliseconds(5));
+                    if (!task.IsCompleted && context.Heartbeats > 0)
+                    {
+                        heartbeatSeenDuringWork = true;
+                    }
+                }
+
+                heartbeat.Cancel();
+                heartbeatThread.Join();
+                context.Drain();
+                Assert.False(task.GetAwaiter().GetResult().IsBusy);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+
+        uiThread.Start();
+        Assert.True(uiThread.Join(TimeSpan.FromSeconds(60)), "Lock detection blocked the caller thread.");
+        Assert.Null(failure);
+        Assert.True(heartbeatSeenDuringWork, "The caller's dispatcher was frozen during lock detection.");
+        Assert.True(context.Posts == 0, "Lock detection marshalled work back to the caller's UI context.");
+    }
+
+    private sealed class SlowProbe : IPackageManagerLockProbe
+    {
+        public bool FileExists(string path) => false;
+
+        public Task<LockHolder?> GetLockHolderAsync(
+            string path,
+            CancellationToken cancellationToken) => Task.FromResult<LockHolder?>(null);
+
+        public IReadOnlyList<LockProcess> GetProcesses()
+        {
+            Thread.Sleep(150);
+            return Array.Empty<LockProcess>();
+        }
     }
 
     private sealed class NoopProgress : IProgress<string>

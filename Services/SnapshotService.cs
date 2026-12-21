@@ -291,7 +291,8 @@ public static class SnapshotService
         CancellationToken cancellationToken)
     {
         var snapshots = new List<BtrfsSnapshot>();
-        bool configDirectoryPresent = HasSnapperConfigs();
+        bool configDirectoryPresent = await Task.Run(HasSnapperConfigs, cancellationToken)
+            .ConfigureAwait(false);
 
         var configsCommand =
             "snapper --csvout --separator ';' list-configs --columns config,subvolume";
@@ -538,7 +539,10 @@ public static class SnapshotService
         CancellationToken cancellationToken)
     {
         var snapshots = new List<BtrfsSnapshot>();
-        var mounts = ShellHelper.Ejecutar("findmnt -t btrfs -n -l -o TARGET", 15_000);
+        var mounts = await Task.Run(
+                () => ShellHelper.Ejecutar("findmnt -t btrfs -n -l -o TARGET", 15_000),
+                cancellationToken)
+            .ConfigureAwait(false);
 
         if (mounts.ExitCode != 0)
         {

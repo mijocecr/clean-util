@@ -110,7 +110,12 @@ public static class PackageManagerLock
                 }
             }
 
-            foreach (var process in probe.GetProcesses())
+            // /proc enumeration reads comm/cmdline for every PID. It can be
+            // slow and must never run on a UI or other latency-sensitive thread.
+            var processes = await Task.Run(probe.GetProcesses, cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (var process in processes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
