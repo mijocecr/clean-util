@@ -123,7 +123,7 @@ if [[ -n "${APPIMAGETOOL:-}" ]]; then
     cp "$ROOT/packaging/AppRun" "$APPDIR/AppRun"
     # The AppImage names the desktop file after its reverse-DNS component id.
     # appimagetool looks for the AppStream metadata in
-    # usr/share/metainfo/<desktop-basename>.appdata.xml, and appstreamcli
+    # usr/share/metainfo/<desktop-basename>.metainfo.xml, and appstreamcli
     # requires that file to be named after the component id, so both names must
     # match. The AUR tarball keeps the plain "clean-util.desktop" name.
     cp "$ROOT/packaging/clean-util.desktop" "$APPDIR/io.github.mijocecr.CleanUtil.desktop"
@@ -131,7 +131,7 @@ if [[ -n "${APPIMAGETOOL:-}" ]]; then
     cp "$ROOT/packaging/clean-util.png" "$APPDIR/clean-util.png"
     cp "$ROOT/packaging/clean-util.png" "$APPDIR/usr/share/icons/hicolor/1024x1024/apps/clean-util.png"
     install -Dm644 "$ROOT/packaging/io.github.mijocecr.CleanUtil.metainfo.xml" \
-        "$APPDIR/usr/share/metainfo/io.github.mijocecr.CleanUtil.appdata.xml"
+        "$APPDIR/usr/share/metainfo/io.github.mijocecr.CleanUtil.metainfo.xml"
     ln -sf clean-util.png "$APPDIR/.DirIcon"
     chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/CLEAN-Util"
     # The publish output marks some files as executable only for the owner
