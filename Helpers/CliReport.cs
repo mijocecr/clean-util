@@ -36,7 +36,16 @@ internal sealed record CliReportSummary(
     int Skipped,
     int Failed,
     long FreedBytes,
-    string Freed);
+    string Freed,
+    CliHiddenReport? Hidden);
+
+internal sealed record CliHiddenReport(
+    int ExcludedCount,
+    long ExcludedBytes,
+    int RiskCount,
+    long RiskBytes,
+    int OtherFilterCount,
+    long OtherFilterBytes);
 
 internal sealed record CliReportItem(
     string Id,
@@ -78,7 +87,8 @@ internal static class CliReport
         bool canUseRoot,
         CliOptions options,
         int candidates,
-        CliSelection selection)
+        CliSelection selection,
+        CliHiddenSummary? hidden = null)
     {
         return Create(
             command: "scan",
@@ -88,7 +98,8 @@ internal static class CliReport
             candidates,
             selection,
             confirmed: null,
-            executed: Array.Empty<CliExecutedItem>());
+            executed: Array.Empty<CliExecutedItem>(),
+            hidden);
     }
 
     public static CliReportData CreateClean(
@@ -126,7 +137,8 @@ internal static class CliReport
         int candidates,
         CliSelection selection,
         bool? confirmed,
-        IReadOnlyList<CliExecutedItem> executed)
+        IReadOnlyList<CliExecutedItem> executed,
+        CliHiddenSummary? hidden = null)
     {
         var results = executed.ToDictionary(
             item => item.Item.Id, item => item.Result, StringComparer.Ordinal);
@@ -167,7 +179,16 @@ internal static class CliReport
                 skipped,
                 failed,
                 freed,
-                ByteFormatter.Format(freed)),
+                ByteFormatter.Format(freed),
+                hidden is null
+                    ? null
+                    : new CliHiddenReport(
+                        hidden.ExcludedCount,
+                        hidden.ExcludedBytes,
+                        hidden.RiskCount,
+                        hidden.RiskBytes,
+                        hidden.OtherFilterCount,
+                        hidden.OtherFilterBytes)),
             items);
     }
 

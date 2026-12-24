@@ -39,8 +39,9 @@ public partial class MainWindow : Window
     private bool _quotasEnabled;
     private bool _suppressQuotaToggleEvent;
     private List<string> _quotaMounts = [];
-    private bool _largeFilesLoaded;
     private readonly List<LargeFile> _largeFiles = [];
+    private bool _diskUsageAuditLoaded;
+    private readonly List<DiskUsageEntry> _diskUsageEntries = [];
     private long _largeFileThresholdBytes = 5L * 1024 * 1024 * 1024;
     private string _largeFileThresholdLabel = "5 GB";
     private SystemProfile _profile = new();
@@ -621,6 +622,9 @@ public partial class MainWindow : Window
     /// </summary>
     private void RemoveExcludedItems()
     {
+        long hiddenBytes = _allItems
+            .Where(item => SettingsStore.IsExcluded(_settings, item))
+            .Sum(item => item.EstimatedBytes);
         int removed = _allItems.RemoveAll(
             item => SettingsStore.IsExcluded(_settings, item));
 
@@ -631,7 +635,7 @@ public partial class MainWindow : Window
 
         AppendLog(
             $"[INFO] {ItemCount(removed)} hidden by saved exclusions " +
-            $"({SettingsStore.DefaultPath}).");
+            $"({FormatBytes(hiddenBytes)}, {SettingsStore.DefaultPath}).");
 
         TotalRecoverableText.Text = FormatBytes(
             _allItems.Sum(item => item.EstimatedBytes));
@@ -674,6 +678,9 @@ public partial class MainWindow : Window
 
             token.ThrowIfCancellationRequested();
 
+            long hiddenBytes = found
+                .Where(item => SettingsStore.IsExcluded(_settings, item))
+                .Sum(item => item.EstimatedBytes);
             int hidden = found.RemoveAll(
                 item => SettingsStore.IsExcluded(_settings, item));
 
@@ -692,7 +699,8 @@ public partial class MainWindow : Window
             {
                 AppendLog(
                     $"[INFO] {ItemCount(hidden)} hidden by saved exclusions " +
-                    $"({SettingsStore.DefaultPath}).");
+                    $"({FormatBytes(hiddenBytes)}, {SettingsStore.DefaultPath}). " +
+                    "Use Settings or 'clean-util scan --no-config' to see them.");
             }
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -704,9 +712,17 @@ public partial class MainWindow : Window
                 RefreshDiskUsage();
             });
 
+            long recoverable = _allItems.Sum(item => item.EstimatedBytes);
             AppendLog(
                 $"[INFO] Scan complete: {ItemCount(_allItems.Count)} found " +
-                $"({FormatBytes(_allItems.Sum(item => item.EstimatedBytes))} recoverable).");
+                $"({FormatBytes(recoverable)} recoverable).");
+
+            if (_allItems.Count == 0 || recoverable < 1024L * 1024 * 1024)
+            {
+                AppendLog(
+                    "[INFO] Few cleanup candidates: open the 'Disk usage' tab " +
+                    "to see the directories that are actually filling the disk.");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -956,10 +972,153 @@ public partial class MainWindow : Window
         {
             await LoadSnapshotsAsync();
         }
-        else if (!_largeFilesLoaded && tabs.SelectedItem == LargeFilesTab)
+        else if (!_diskUsageAuditLoaded && tabs.SelectedItem == DiskUsageTab)
         {
-            await LoadLargeFilesAsync();
+            await LoadDiskUsageAuditAsync();
         }
+    }
+
+    private async void OnDiskUsageRefreshClick(object? sender, RoutedEventArgs e)
+    {
+        await LoadDiskUsageAuditAsync();
+    }
+
+    private async Task LoadDiskUsageAuditAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        _diskUsageAuditLoaded = true;
+        SetBusyState(true, "Mode: Measuring disk usage...");
+        DiskUsageSummaryText.Text = "Measuring the largest directories and files on the system disk...";
+        LargeFileSummaryText.Text = "Searching for large files...";
+        using var loading = LoadingService.Show("Measuring disk usage...", this);
+        AppendLog("[INFO] Measuring disk usage and searching for large files...");
+
+        try
+        {
+            var progress = new Progress<string>(message => AppendLog(message));
+            var result = await Task.Run(
+                async () =>
+                {
+                    var directories = await DiskUsageAudit.ScanAsync(
+                        _sudoReady, DiskUsageAudit.DefaultTop, DiskUsageAudit.DefaultMinBytes,
+                        progress, token).ConfigureAwait(false);
+                    var files = await LargeFileScanner.ScanAsync(
+                        _sudoReady, progress, token).ConfigureAwait(false);
+                    return (directories, files);
+                },
+                token);
+
+            token.ThrowIfCancellationRequested();
+
+            _diskUsageEntries.Clear();
+            _diskUsageEntries.AddRange(result.directories.Directories);
+            _largeFiles.Clear();
+            _largeFiles.AddRange(result.files);
+
+            RebuildDiskUsageRows(result.directories.Warnings);
+            RebuildLargeFileRows();
+            AppendLog(
+                $"[INFO] Disk usage ready: {_diskUsageEntries.Count} directories, " +
+                $"{_largeFiles.Count} files ≥ 1 GB.");
+        }
+        catch (OperationCanceledException)
+        {
+            _diskUsageAuditLoaded = false;
+            DiskUsageSummaryText.Text = "Disk usage measurement cancelled. Refresh to try again.";
+            LargeFileSummaryText.Text = "Measurement cancelled. Refresh to try again.";
+            AppendLog("[WARN] Disk usage measurement cancelled by the user.");
+        }
+        catch (Exception ex)
+        {
+            _diskUsageAuditLoaded = false;
+            DiskUsageSummaryText.Text = "Could not measure disk usage.";
+            AppendLog($"[ERROR] Could not measure disk usage: {ex.Message}");
+        }
+        finally
+        {
+            SetBusyState(false, CurrentModeText);
+        }
+    }
+
+    private void RebuildDiskUsageRows(IReadOnlyList<string> warnings)
+    {
+        DiskUsageRowsPanel.Children.Clear();
+
+        if (_diskUsageEntries.Count == 0)
+        {
+            DiskUsageRowsPanel.Children.Add(CreateEmptyListMessage(
+                "No directories above 100 MB were found."));
+        }
+        else
+        {
+            foreach (var entry in _diskUsageEntries)
+            {
+                DiskUsageRowsPanel.Children.Add(CreateDiskUsageRow(entry));
+            }
+        }
+
+        DiskUsageSummaryText.Text =
+            $"{_diskUsageEntries.Count} largest directories · " +
+            $"{FormatBytes(_diskUsage.UsedBytes)} used / {FormatBytes(_diskUsage.FreeBytes)} free";
+        DiskUsageHintText.Text = !_sudoReady
+            ? "Some system directories need admin access to be measured. Read-only view."
+            : "Read-only view: showing space consumers, not cleanup actions.";
+
+        if (warnings.Count > 0)
+        {
+            AppendLog($"[INFO] Disk usage notes: {string.Join("; ", warnings.Distinct())}");
+        }
+    }
+
+    private Control CreateDiskUsageRow(DiskUsageEntry entry)
+    {
+        var rowGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("130, *")
+        };
+
+        var sizeText = new TextBlock
+        {
+            Text = FormatBytes(entry.Bytes),
+            Foreground = GetBrush("AppForegroundStrongBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(sizeText, 0);
+
+        var pathText = new TextBlock
+        {
+            Text = entry.Path,
+            Foreground = GetBrush("AppForegroundBrush"),
+            FontFamily = new FontFamily("JetBrains Mono, monospace"),
+            FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        ToolTip.SetTip(pathText, $"{entry.Path} ({FormatBytes(entry.Bytes)})");
+        Grid.SetColumn(pathText, 1);
+
+        rowGrid.Children.Add(sizeText);
+        rowGrid.Children.Add(pathText);
+
+        return new Border
+        {
+            Background = GetBrush("AppRowBackgroundBrush"),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 7),
+            Child = rowGrid
+        };
     }
 
     private async void OnSnapshotRefreshClick(object? sender, RoutedEventArgs e)
@@ -1632,62 +1791,8 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------
-    // LARGE FILES TAB (read-only orientation)
+    // LARGE FILES SECTION (inside the unified Disk usage tab)
     // ---------------------------------------------------------
-
-    private async void OnLargeFileRefreshClick(object? sender, RoutedEventArgs e)
-    {
-        await LoadLargeFilesAsync();
-    }
-
-    private async Task LoadLargeFilesAsync()
-    {
-        if (_isBusy)
-        {
-            return;
-        }
-
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
-
-        _largeFilesLoaded = true;
-        SetBusyState(true, "Mode: Searching large files...");
-        LargeFileSummaryText.Text = "Searching for large files...";
-        AppendLog("[INFO] Searching real files for large-file orientation...");
-        using var loading = LoadingService.Show("Searching for large files...", this);
-
-        try
-        {
-            var progress = new Progress<string>(message => AppendLog(message));
-            var found = await Task.Run(
-                () => LargeFileScanner.ScanAsync(_sudoReady, progress, token), token);
-
-            token.ThrowIfCancellationRequested();
-
-            _largeFiles.Clear();
-            _largeFiles.AddRange(found);
-
-            RebuildLargeFileRows();
-            AppendLog($"[INFO] Large file list ready: {ItemCount(_largeFiles.Count)} ≥ 1 GB.");
-        }
-        catch (OperationCanceledException)
-        {
-            _largeFilesLoaded = false;
-            LargeFileSummaryText.Text = "Large-file search cancelled. Refresh to try again.";
-            AppendLog("[WARN] Large-file search cancelled by the user.");
-        }
-        catch (Exception ex)
-        {
-            _largeFilesLoaded = false;
-            AppendLog($"[ERROR] Could not load large files: {ex.Message}");
-            LargeFileSummaryText.Text = "Could not load large files.";
-        }
-        finally
-        {
-            SetBusyState(false, CurrentModeText);
-        }
-    }
 
     private void OnLargeFileFilterClick(object? sender, RoutedEventArgs e)
     {
@@ -1731,8 +1836,8 @@ public partial class MainWindow : Window
 
         if (visible.Count == 0)
         {
-            string message = !_largeFilesLoaded
-                ? "No files loaded yet. Press Refresh to scan for large files."
+            string message = !_diskUsageAuditLoaded
+                ? "No files loaded yet. Press Refresh to measure disk usage and large files."
                 : _largeFiles.Count == 0
                     ? "No large files were found above the minimum threshold."
                     : $"No files ≥ {_largeFileThresholdLabel} found. Try a lower threshold.";
@@ -1746,8 +1851,8 @@ public partial class MainWindow : Window
             }
         }
 
-        LargeFileSummaryText.Text = !_largeFilesLoaded
-            ? "Open this tab to list the files that take up the most space."
+        LargeFileSummaryText.Text = !_diskUsageAuditLoaded
+            ? "Files will be listed here after the disk usage scan."
             : visible.Count == 0
                 ? $"No files ≥ {_largeFileThresholdLabel} found."
                 : $"{visible.Count} of {_largeFiles.Count} files ≥ " +
@@ -2197,7 +2302,7 @@ public partial class MainWindow : Window
             SnapshotRefreshButton.IsEnabled = !busy;
             SnapshotSelectAllButton.IsEnabled = !busy;
             SnapshotUnselectAllButton.IsEnabled = !busy;
-            LargeFileRefreshButton.IsEnabled = !busy;
+            DiskUsageRefreshButton.IsEnabled = !busy;
             LargeFile1GBtn.IsEnabled = !busy;
             LargeFile5GBtn.IsEnabled = !busy;
             LargeFile10GBtn.IsEnabled = !busy;
@@ -2206,6 +2311,7 @@ public partial class MainWindow : Window
             // the confirmed list cannot be changed mid-flight.
             ItemsRowsPanel.IsEnabled = !busy;
             SnapshotRowsPanel.IsEnabled = !busy;
+            DiskUsageRowsPanel.IsEnabled = !busy;
             LargeFileRowsPanel.IsEnabled = !busy;
             MasterCheckBox.IsEnabled = !busy;
             SnapshotMasterCheckBox.IsEnabled = !busy;

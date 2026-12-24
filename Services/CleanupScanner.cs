@@ -721,12 +721,32 @@ public static class CleanupScanner
             return;
         }
 
-        long size = estimatedBytes ??
-                    await SizeProbe.GetSizeAsync(
-                        measurementPaths, requiresRoot, cancellationToken);
+        long size;
+        bool measured = true;
+        string? failureReason = null;
+
+        if (estimatedBytes is { } knownSize)
+        {
+            size = knownSize;
+        }
+        else
+        {
+            var measurement = await SizeProbe.MeasureAsync(
+                measurementPaths, requiresRoot, cancellationToken);
+            size = measurement.Bytes;
+            measured = measurement.Measured;
+            failureReason = measurement.FailureReason;
+        }
 
         if (size <= 0)
         {
+            if (!measured)
+            {
+                progress.Report(
+                    $"[WARN] {category} ({id}): {failureReason ?? "measurement failed"}; " +
+                    "candidate omitted because its size could not be determined.");
+            }
+
             return;
         }
 

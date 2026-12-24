@@ -22,7 +22,7 @@ risk levels and a dry-run mode by default.
 
 ## Status
 
-Early development (`v0.1.1`). The project currently includes:
+Early development (`v0.1.3`). The project currently includes:
 
 - Avalonia 11 desktop shell with a system profile dashboard.
 - The Scan action is highlighted with a tinted accent style and a soft pulsing
@@ -65,13 +65,16 @@ Early development (`v0.1.1`). The project currently includes:
 - Optional in-tab quota toggle that enables or disables Btrfs qgroups after a
   warning about the initial rescan, metadata overhead and the upstream caution
   around snapshots. It waits for the rescan so sizes appear immediately.
-- Read-only large-files view backed by a real `find` scan, with 1 GB / 5 GB /
-  10 GB thresholds (5 GB by default) and an `Open folder` action per row.
+- Unified read-only **Disk usage** tab: largest directories on the system disk
+  (collapsing nested paths that repeat their parent's size) and largest
+  individual files from a real `find` scan, with 1 GB / 5 GB / 10 GB thresholds
+  (5 GB by default) and an `Open folder` action on file rows only.
 - Read-only host detection (`/etc/os-release`, package manager, root
   filesystem and Btrfs mounts).
-- CLI with `scan` and `clean` commands, ID/category/risk filters, human-size
-  thresholds, limits, JSON reports and stable exit codes. The legacy `--scan`,
-  `--dry-run` and `--clean-safe` aliases keep working.
+- CLI with `scan`, `usage` and `clean` commands, ID/category/risk filters,
+  human-size thresholds, limits, JSON reports and stable exit codes. `scan`
+  reports candidates hidden by saved exclusions or the risk level. The legacy
+  `--scan`, `--dry-run` and `--clean-safe` aliases keep working.
 - The GUI opens in **user-only mode** and never asks for a password just to
   start. It scans and cleans user caches, browser data, development caches, the
   trash and user-owned large files without sudo. An `Enable admin access`
@@ -82,7 +85,7 @@ Early development (`v0.1.1`). The project currently includes:
 
 The cleanup executor runs exactly the actions captured by the scan, measures
 each target before and after, and reports the space that was actually freed.
-Snapshots and large files remain separate tabs so the cleanup tab never acts on
+Snapshots and disk usage remain separate tabs so the cleanup tab never acts on
 rows the user cannot see.
 
 ---
@@ -203,11 +206,22 @@ dotnet run --project CLEAN-Util.csproj -- config
 dotnet run --project CLEAN-Util.csproj -- config --exclude-id pip-cache
 dotnet run --project CLEAN-Util.csproj -- doctor
 dotnet run --project CLEAN-Util.csproj -- doctor --json
+dotnet run --project CLEAN-Util.csproj -- usage
+dotnet run --project CLEAN-Util.csproj -- usage --limit 40 --min-size 500MB
+dotnet run --project CLEAN-Util.csproj -- usage --json
 ```
+
+`usage` is a read-only disk audit that lists the largest directories on the
+system disk (including Btrfs subvolumes such as `/home`, but excluding other
+mounted disks) and the largest individual files. It answers "what is filling the
+disk?" even when no cleanup candidates are available. The GUI exposes the same
+information in the **Disk usage** tab.
 
 `scan` is read-only and prints the stable ID, size, risk, target and details of
 every candidate. It asks for sudo when a terminal is available so system caches
-can be measured; use `--no-sudo` to scan user paths only. `--verbose` or
+can be measured; use `--no-sudo` to scan user paths only. When saved exclusions
+or the risk level hide candidates, `scan` now reports how many items and bytes
+are hidden and how to see them (`--no-config --risk all`). `--verbose` or
 `--dry-run` also prints the captured action, commands and paths.
 
 `clean` prints the exact plan first and only runs it after explicit

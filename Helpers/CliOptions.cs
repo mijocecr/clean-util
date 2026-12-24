@@ -13,7 +13,8 @@ public enum CliCommand
     Scan,
     Clean,
     Config,
-    Doctor
+    Doctor,
+    Usage
 }
 
 /// <summary>Parsed command-line options. Parsing is pure so it can be tested.</summary>
@@ -203,6 +204,16 @@ public sealed record CliOptions
                                 CliCommand.Doctor, ref command, out string? doctorError))
                         {
                             return CliParseResult.Invalid(doctorError!);
+                        }
+
+                        break;
+
+                    case "usage":
+                    case "disk-usage":
+                        if (!TrySetCommand(
+                                CliCommand.Usage, ref command, out string? usageError))
+                        {
+                            return CliParseResult.Invalid(usageError!);
                         }
 
                         break;
@@ -526,7 +537,8 @@ public sealed record CliOptions
             return CliParseResult.Ok(new CliOptions
             {
                 Command = CliCommand.Help,
-                HelpTopic = command is CliCommand.Scan or CliCommand.Clean or CliCommand.Config or CliCommand.Doctor
+                HelpTopic = command is CliCommand.Scan or CliCommand.Clean or CliCommand.Config
+                    or CliCommand.Doctor or CliCommand.Usage
                     ? command
                     : helpTopic,
                 ShowHelp = true
@@ -574,6 +586,15 @@ public sealed record CliOptions
             return CliParseResult.Invalid(
                 "The doctor command does not support scan/clean filters. " +
                 "Use 'CLEAN-Util doctor [--json]' to print diagnostics.");
+        }
+
+        if (finalCommand == CliCommand.Usage && (
+                risksExplicit || dryRun || assumeYes || noConfig ||
+                categories.Count > 0 || ids.Count > 0 || excludes.Count > 0))
+        {
+            return CliParseResult.Invalid(
+                "The usage command only supports --limit, --min-size, --json, " +
+                "--quiet, --no-color and --no-sudo.");
         }
 
         IReadOnlySet<RiskLevel> finalRisks;
@@ -635,6 +656,52 @@ public sealed record CliOptions
             : matched;
 
         return new CliSelection(matched, selected);
+    }
+
+    /// <summary>
+    /// Explains why candidates were not shown: saved exclusions, risk limit and
+    /// other filters. Without this, a scan with no matching items looks like an
+    /// empty disk even when gigabytes are hidden by preferences.
+    /// </summary>
+    public static CliHiddenSummary DescribeHidden(
+        IEnumerable<ScanItem> items,
+        CliOptions options)
+    {
+        int exclusionCount = 0;
+        long exclusionBytes = 0;
+        int riskCount = 0;
+        long riskBytes = 0;
+        int filterCount = 0;
+        long filterBytes = 0;
+
+        foreach (var item in items)
+        {
+            if (Matches(item, options))
+            {
+                continue;
+            }
+
+            if (SettingsStore.IsExcluded(options.Settings, item))
+            {
+                exclusionCount++;
+                exclusionBytes += item.EstimatedBytes;
+            }
+            else if (!options.Risks.Contains(item.Risk))
+            {
+                riskCount++;
+                riskBytes += item.EstimatedBytes;
+            }
+            else
+            {
+                filterCount++;
+                filterBytes += item.EstimatedBytes;
+            }
+        }
+
+        return new CliHiddenSummary(
+            exclusionCount, exclusionBytes,
+            riskCount, riskBytes,
+            filterCount, filterBytes);
     }
 
     public static bool Matches(ScanItem item, CliOptions options)
@@ -777,7 +844,8 @@ public sealed record CliOptions
         out string? error)
     {
         if (Enum.TryParse(value, ignoreCase: true, out CliCommand parsed) &&
-            parsed is CliCommand.Scan or CliCommand.Clean or CliCommand.Config)
+            parsed is CliCommand.Scan or CliCommand.Clean or CliCommand.Config
+                or CliCommand.Usage)
         {
             topic = parsed;
             error = null;
@@ -892,3 +960,17 @@ public sealed record CliParseResult(CliOptions? Options, string? Error)
 public sealed record CliSelection(
     IReadOnlyList<ScanItem> Matched,
     IReadOnlyList<ScanItem> Selected);
+
+/// <summary>Counts and bytes of cleanup candidates hidden by each filter.</summary>
+public sealed record CliHiddenSummary(
+    int ExcludedCount,
+    long ExcludedBytes,
+    int RiskCount,
+    long RiskBytes,
+    int OtherFilterCount,
+    long OtherFilterBytes)
+{
+    public int TotalCount => ExcludedCount + RiskCount + OtherFilterCount;
+
+    public long TotalBytes => ExcludedBytes + RiskBytes + OtherFilterBytes;
+}

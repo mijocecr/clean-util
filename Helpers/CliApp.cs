@@ -74,6 +74,11 @@ public static class CliApp
             return await RunDoctorAsync(options);
         }
 
+        if (options.Command == CliCommand.Usage)
+        {
+            return await RunUsageAsync(options);
+        }
+
         options = ApplySettings(options);
         var output = new CliOutput(options);
 
@@ -250,15 +255,16 @@ public static class CliApp
                 profile, canUseRoot, new CliProgress(output), cts.Token);
 
             var selection = CliOptions.Select(items, options);
+            var hidden = CliOptions.DescribeHidden(items, options);
 
             if (options.Json)
             {
                 WriteJson(output, CliReport.CreateScan(
-                    profile, canUseRoot, options, items.Count, selection));
+                    profile, canUseRoot, options, items.Count, selection, hidden));
                 return ExitSuccess;
             }
 
-            WriteScanResults(output, options, items, selection);
+            WriteScanResults(output, options, items, selection, hidden);
             return ExitSuccess;
         }
         catch (OperationCanceledException)
@@ -588,6 +594,139 @@ public static class CliApp
         }
     }
 
+    /// <summary>
+    /// Read-only audit of what actually occupies the system disk. It exists so
+    /// the tool stays useful when no cleanup candidate is available: the user
+    /// can see the large directories and files and decide what to move or delete.
+    /// </summary>
+    private static async Task<int> RunUsageAsync(CliOptions options)
+    {
+        var output = new CliOutput(options);
+        var profile = await OsDetector.GetProfileAsync();
+        WriteHeader(output, "usage", profile);
+
+        bool canUseRoot = TryAuthenticateForScan(options, output);
+        output.Human($"Privileges: {PrivilegeLabel(canUseRoot, options)}");
+        output.Human();
+
+        using var cts = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancelHandler = (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
+        Console.CancelKeyPress += cancelHandler;
+
+        try
+        {
+            var progress = new CliProgress(output);
+            var audit = await DiskUsageAudit.ScanAsync(
+                canUseRoot,
+                options.Limit ?? DiskUsageAudit.DefaultTop,
+                options.MinBytes > 0 ? options.MinBytes : DiskUsageAudit.DefaultMinBytes,
+                progress,
+                cts.Token);
+
+            var files = (await LargeFileScanner.ScanAsync(canUseRoot, progress, cts.Token))
+                .Take(10)
+                .Select(file => new DiskUsageEntry(file.FullPath, file.SizeBytes))
+                .ToList();
+
+            var disk = DiskUsageProbe.Read();
+
+            if (options.Json)
+            {
+                output.Result(JsonSerializer.Serialize(
+                    new DiskUsageReport(
+                        SchemaVersion: 1,
+                        GeneratedAtUtc: DateTimeOffset.UtcNow.ToString("o"),
+                        DiskTotalBytes: disk.TotalBytes,
+                        DiskFreeBytes: disk.FreeBytes,
+                        Roots: audit.Roots,
+                        Directories: audit.Directories,
+                        LargestFiles: files,
+                        Warnings: audit.Warnings),
+                    JsonOptions));
+            }
+            else
+            {
+                PrintUsageReport(output, disk, audit, files);
+            }
+
+            return ExitSuccess;
+        }
+        catch (OperationCanceledException)
+        {
+            output.Info("Disk usage audit cancelled.");
+            return ExitInterrupted;
+        }
+        catch (Exception ex)
+        {
+            output.Error($"usage failed: {ex.Message}");
+            return ExitFailure;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+            Credenciales.Clear();
+        }
+    }
+
+    private static void PrintUsageReport(
+        CliOutput output,
+        DiskUsage disk,
+        DiskUsageAuditResult audit,
+        IReadOnlyList<DiskUsageEntry> files)
+    {
+        output.Human("System disk");
+        output.Human(
+            $"  {(disk.IsAvailable ? $"{ByteFormatter.Format(disk.TotalBytes - disk.FreeBytes)} used / " +
+                $"{ByteFormatter.Format(disk.FreeBytes)} free / {ByteFormatter.Format(disk.TotalBytes)} total" : "unavailable")}");
+        output.Human($"  Local mounts measured: {string.Join(", ", audit.Roots)}");
+        output.Human();
+
+        output.Human("Largest directories");
+        if (audit.Directories.Count == 0)
+        {
+            output.Human("  (none above the current minimum size)");
+        }
+        else
+        {
+            foreach (var entry in audit.Directories)
+            {
+                output.Human($"  {ByteFormatter.Format(entry.Bytes).PadLeft(12)}  {entry.Path}");
+            }
+        }
+
+        output.Human();
+        output.Human("Largest files (>= 1 GB)");
+        if (files.Count == 0)
+        {
+            output.Human("  (none)");
+        }
+        else
+        {
+            foreach (var file in files)
+            {
+                output.Human($"  {ByteFormatter.Format(file.Bytes).PadLeft(12)}  {file.Path}");
+            }
+        }
+
+        if (audit.Warnings.Count > 0)
+        {
+            output.Human();
+            output.Human("Notes");
+            foreach (var warning in audit.Warnings.Distinct(StringComparer.Ordinal))
+            {
+                output.Human($"  - {warning}");
+            }
+        }
+
+        output.Human();
+        output.Human("Read-only: nothing was changed.");
+    }
+
     private static void WriteHeader(
         CliOutput output,
         string command,
@@ -648,11 +787,14 @@ public static class CliApp
         CliOutput output,
         CliOptions options,
         IReadOnlyList<ScanItem> items,
-        CliSelection selection)
+        CliSelection selection,
+        CliHiddenSummary hidden)
     {
         if (items.Count == 0)
         {
             output.Result("No cleanup candidates were found.");
+            PrintHiddenSummary(output, hidden);
+            output.Result("Run 'CLEAN-Util usage' to see where disk space is used.");
             return;
         }
 
@@ -660,6 +802,8 @@ public static class CliApp
         {
             output.Result(
                 $"No candidate matched the current filters ({items.Count} scanned).");
+            PrintHiddenSummary(output, hidden);
+            output.Result("Run 'CLEAN-Util usage' to see where disk space is used.");
             return;
         }
 
@@ -681,9 +825,45 @@ public static class CliApp
         output.Result($"Scanned {items.Count} candidate(s); {shown}.");
         output.Result(
             $"Recoverable: {ByteFormatter.Format(selection.Selected.Sum(item => item.EstimatedBytes))}.");
+        PrintHiddenSummary(output, hidden);
         output.Result(options.DryRun
             ? "Dry run: nothing was changed."
             : "Scan is read-only: nothing was changed.");
+    }
+
+    private static void PrintHiddenSummary(CliOutput output, CliHiddenSummary hidden)
+    {
+        if (hidden.TotalCount == 0)
+        {
+            return;
+        }
+
+        var reasons = new List<string>();
+        if (hidden.ExcludedCount > 0)
+        {
+            reasons.Add(
+                $"{hidden.ExcludedCount} hidden by saved exclusions " +
+                $"({ByteFormatter.Format(hidden.ExcludedBytes)})");
+        }
+
+        if (hidden.RiskCount > 0)
+        {
+            reasons.Add(
+                $"{hidden.RiskCount} above the selected risk level " +
+                $"({ByteFormatter.Format(hidden.RiskBytes)})");
+        }
+
+        if (hidden.OtherFilterCount > 0)
+        {
+            reasons.Add(
+                $"{hidden.OtherFilterCount} excluded by other filters " +
+                $"({ByteFormatter.Format(hidden.OtherFilterBytes)})");
+        }
+
+        output.Result("Hidden candidates: " + string.Join("; ", reasons) + ".");
+        output.Result(
+            "Run 'CLEAN-Util scan --no-config --risk all' to see all candidates, " +
+            "or 'CLEAN-Util usage' to see what occupies the disk.");
     }
 
     private static void WriteScanItem(

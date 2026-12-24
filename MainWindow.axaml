@@ -470,17 +470,16 @@
         </Border>
       </TabItem>
 
-      <!-- Tab 3: largest files (read-only orientation, no deletion) -->
-      <TabItem x:Name="LargeFilesTab" Header="📦 Large files">
+      <!-- Tab 3: unified disk usage breakdown (read-only, answers "what fills the disk?") -->
+      <TabItem x:Name="DiskUsageTab" Header="📊 Disk usage">
         <Border Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="10">
           <Grid RowDefinitions="Auto,Auto,*">
-            <!-- Threshold filters and refresh -->
-            <DockPanel Margin="0,0,0,10">
+            <DockPanel Grid.Row="0" Margin="0,0,0,10">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8"
                           VerticalAlignment="Center">
-                <TextBlock Text="Show files ≥" FontSize="12"
+                <TextBlock Text="Files ≥" FontSize="12"
                            Foreground="{DynamicResource AppMutedForegroundBrush}"
                            VerticalAlignment="Center"/>
                 <ToggleButton x:Name="LargeFile1GBtn" Classes="FilterPill" Content="1 GB"
@@ -489,44 +488,68 @@
                               IsChecked="True" Click="OnLargeFileFilterClick"/>
                 <ToggleButton x:Name="LargeFile10GBtn" Classes="FilterPill" Content="10 GB"
                               Click="OnLargeFileFilterClick"/>
-                <Button x:Name="LargeFileRefreshButton" Classes="ToolbarBtn" Content="↻ Refresh"
-                        Padding="10,5" FontSize="12" Click="OnLargeFileRefreshClick"/>
+                <Button x:Name="DiskUsageRefreshButton" Classes="ToolbarBtn" Content="↻ Refresh"
+                        Padding="10,5" FontSize="12" Click="OnDiskUsageRefreshClick"/>
               </StackPanel>
 
               <StackPanel Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="Largest files" FontSize="14" FontWeight="SemiBold"
+                <TextBlock Text="Where disk space is used" FontSize="14" FontWeight="SemiBold"
                            Foreground="{DynamicResource AppForegroundStrongBrush}"/>
-                <TextBlock x:Name="LargeFileSummaryText"
-                           Text="Open this tab to list the files that take up the most space."
+                <TextBlock x:Name="DiskUsageSummaryText"
+                           Text="Open this tab to measure the largest directories and files on the system disk."
                            FontSize="12" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
-                <TextBlock Text="Read-only view: files cannot be deleted from here."
+                <TextBlock x:Name="DiskUsageHintText"
+                           Text="Read-only view: showing space consumers, not cleanup actions."
                            FontSize="10.5" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource AppMutedForegroundBrush}"
-                           ToolTip.Tip="Use this view to see what occupies space, then open the containing folder and decide manually."/>
+                           ToolTip.Tip="Use this view to see what occupies space, then open the containing folder of a file and decide manually."/>
               </StackPanel>
             </DockPanel>
 
-            <!-- Large file table header -->
-            <Border Grid.Row="1" Background="{DynamicResource AppColumnHeaderBrush}"
-                    CornerRadius="5" Padding="10,8" Margin="0,0,0,4">
-              <Grid ColumnDefinitions="110, 3*, 2.4*, 130, 110, 120">
-                <TextBlock Grid.Column="0" Text="Size" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="File" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Folder" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="3" Text="Modified" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="4" Text="Kind" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="Action" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
+            <Border Grid.Row="1" Height="1" Background="{DynamicResource AppBorderBrush}"/>
 
             <ScrollViewer Grid.Row="2" Classes="ListPane">
-              <StackPanel x:Name="LargeFileRowsPanel" Spacing="3"/>
+              <StackPanel Spacing="12">
+                <!-- Largest directories -->
+                <TextBlock Text="Largest directories" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundStrongBrush}"/>
+                <Border Background="{DynamicResource AppColumnHeaderBrush}"
+                        CornerRadius="5" Padding="10,8">
+                  <Grid ColumnDefinitions="130, *">
+                    <TextBlock Grid.Column="0" Text="Size" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="Directory" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+                <StackPanel x:Name="DiskUsageRowsPanel" Spacing="3"/>
+
+                <!-- Largest individual files -->
+                <TextBlock Text="Largest files" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppForegroundStrongBrush}"
+                           Margin="0,6,0,0"/>
+                <TextBlock x:Name="LargeFileSummaryText"
+                           Text="Files will be listed here after the disk usage scan."
+                           FontSize="11.5" Foreground="{DynamicResource AppMutedForegroundBrush}"/>
+                <Border Background="{DynamicResource AppColumnHeaderBrush}"
+                        CornerRadius="5" Padding="10,8">
+                  <Grid ColumnDefinitions="110, 3*, 2.4*, 130, 110, 120">
+                    <TextBlock Grid.Column="0" Text="Size" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="File" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="Folder" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="3" Text="Modified" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="4" Text="Kind" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="5" Text="Action" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppForegroundBrush}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+                <StackPanel x:Name="LargeFileRowsPanel" Spacing="3"/>
+              </StackPanel>
             </ScrollViewer>
           </Grid>
         </Border>

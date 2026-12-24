@@ -26,6 +26,10 @@ public static class CliHelp
                 PrintDoctor(writer);
                 break;
 
+            case CliCommand.Usage:
+                PrintUsage(writer);
+                break;
+
             default:
                 PrintGeneral(writer);
                 break;
@@ -45,11 +49,13 @@ Commands:
   clean         Clean selected candidates after confirmation
   config        Show or edit persistent preferences and exclusions
   doctor        Show read-only diagnostics (no cleanup, no password)
+  usage         Show where disk space is used (largest directories and files)
   help          Show this help or the help for a command
   version       Print the version
 
 Run 'CLEAN-Util help scan', 'CLEAN-Util clean --help',
-'CLEAN-Util config --help' or 'CLEAN-Util doctor --help' for command details.
+'CLEAN-Util config --help', 'CLEAN-Util doctor --help' or
+'CLEAN-Util usage --help' for command details.
 
 Common options:
   -h, --help              Show help
@@ -206,6 +212,32 @@ Options:
 Examples:
   CLEAN-Util doctor
   CLEAN-Util doctor --json
+""");
+    }
+
+    private static void PrintUsage(TextWriter writer)
+    {
+        writer.WriteLine("""
+Usage: CLEAN-Util usage [options]
+
+Read-only disk usage audit. It reports the largest directories on the system
+disk (including Btrfs subvolumes such as /home) and the largest individual
+files, so you can see what is filling the disk even when there are no cleanup
+candidates. Nothing is deleted.
+
+Examples:
+  CLEAN-Util usage
+  CLEAN-Util usage --limit 40 --min-size 500MB
+  CLEAN-Util usage --json
+  CLEAN-Util usage --no-sudo
+
+Options:
+  --json                  Print the report as JSON
+  --quiet                 Hide progress messages
+  --no-color              Disable color in the human-readable report
+  --no-sudo               Do not ask for sudo
+  --min-size SIZE         Ignore directories smaller than SIZE (default: 100MB)
+  --limit N               Show at most N directories (default: 25)
 """);
     }
 }

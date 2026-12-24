@@ -16,7 +16,26 @@ public static class SizeProbe
 {
     private const int MeasurementTimeoutMs = 120_000;
 
-    public static Task<long> GetSizeAsync(
+    /// <summary>Result of measuring a set of paths, including whether `du` succeeded.</summary>
+    public sealed record SizeMeasurement(
+        long Bytes,
+        bool Measured,
+        string? FailureReason = null);
+
+    public static async Task<long> GetSizeAsync(
+        IReadOnlyList<string> paths,
+        bool asRoot,
+        CancellationToken cancellationToken)
+    {
+        return (await MeasureAsync(paths, asRoot, cancellationToken)
+            .ConfigureAwait(false)).Bytes;
+    }
+
+    /// <summary>
+    /// Measures a set of paths and reports whether `du` succeeded. A zero size
+    /// caused by a failed root measurement must not look like an empty cache.
+    /// </summary>
+    public static Task<SizeMeasurement> MeasureAsync(
         IReadOnlyList<string> paths,
         bool asRoot,
         CancellationToken cancellationToken)
@@ -24,30 +43,47 @@ public static class SizeProbe
         return Task.Run(() =>
         {
             long total = 0;
+            string? failure = null;
+            bool allMeasured = true;
+
             foreach (var path in paths)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                total += GetPathSize(path, asRoot, cancellationToken);
+                var measurement = GetPathSize(path, asRoot, cancellationToken);
+                total += measurement.Bytes;
+                if (!measurement.Measured)
+                {
+                    allMeasured = false;
+                    failure ??= $"could not measure {path}" +
+                                (measurement.FailureReason is null
+                                    ? string.Empty
+                                    : $" ({measurement.FailureReason})");
+                }
             }
 
-            return total;
+            return new SizeMeasurement(total, allMeasured, failure);
         }, cancellationToken);
     }
 
-    private static long GetPathSize(string path, bool asRoot, CancellationToken cancellationToken)
+    private static SizeMeasurement GetPathSize(
+        string path,
+        bool asRoot,
+        CancellationToken cancellationToken)
     {
+        string reason = "du failed";
+
         try
         {
             if (!asRoot)
             {
                 if (File.Exists(path))
                 {
-                    return new FileInfo(path).Length;
+                    return new SizeMeasurement(new FileInfo(path).Length, true);
                 }
 
                 if (!Directory.Exists(path))
                 {
-                    return 0;
+                    return new SizeMeasurement(0, true);
                 }
             }
 
@@ -60,15 +96,31 @@ public static class SizeProbe
 
             if (result.ExitCode == 0 && TryParseDu(result.Stdout, out var bytes))
             {
-                return bytes;
+                return new SizeMeasurement(bytes, true);
             }
+
+            reason = result.ExitCode != 0
+                ? $"du exited with {result.ExitCode}"
+                : "unexpected du output";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Fall back to managed enumeration below.
+            reason = ex.Message;
         }
 
-        return CalculateWithNet(path, cancellationToken);
+        return MergeWithNet(new SizeMeasurement(0, false, reason), path, cancellationToken);
+    }
+
+    private static SizeMeasurement MergeWithNet(
+        SizeMeasurement duResult,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        long netBytes = CalculateWithNet(path, cancellationToken);
+        return netBytes > 0
+            ? new SizeMeasurement(netBytes, true, duResult.FailureReason)
+            : duResult with { Bytes = 0 };
     }
 
     /// <summary>Parses the first field of `du -B1` ("1234\t/path").</summary>
