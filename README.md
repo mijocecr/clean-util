@@ -1,8 +1,20 @@
+---
+
+<img width="2050" height="1165" alt="image" src="https://github.com/user-attachments/assets/bd481f05-cf7e-46fb-8eda-67cea64bb2f4" />
+
+
+---
+
+
+
 # CLEAN‑Util
 
 [![CI](https://github.com/mijocecr/clean-util/actions/workflows/ci.yml/badge.svg)](https://github.com/mijocecr/clean-util/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mijocecr/clean-util?label=release)](https://github.com/mijocecr/clean-util/releases/latest)
 [![License](https://img.shields.io/github/license/mijocecr/clean-util)](LICENSE.txt)
+
+
+
 
 CLEAN‑Util is a graphical and command-line cleanup tool for Linux. It scans the
 system, shows exactly what would be removed and how much space would be freed,
