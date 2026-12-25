@@ -1,5 +1,9 @@
 ---
 
+🌐  English | [Español](assets/readme-es.md)
+
+---
+
 <img width="2050" height="1165" alt="image" src="https://github.com/user-attachments/assets/bd481f05-cf7e-46fb-8eda-67cea64bb2f4" />
 
 
@@ -350,8 +354,8 @@ to a GitHub release with the same tag.
   manager skips the item instead of failing the whole cleanup. The Gentoo
   source cache is cleared as a directory action; no package database or
   installed file is modified.
-- The large-files tab is read-only: it can open a containing folder but never
-  deletes a file.
+- The Disk usage tab and the `usage` command are read-only: they can open a
+  containing folder for a file but never delete anything.
 
 ---
 
